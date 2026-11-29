@@ -2012,3 +2012,96 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Service checklist trust labels: distinguish verified sources from preliminary guidance. */
+.service-checklist-status{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:5px 9px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.02em}
+.service-checklist-status.is-verified{color:#9af0c0;background:rgba(34,197,94,.13);border:1px solid rgba(74,222,128,.35)}
+.service-checklist-status.is-preliminary{color:#fbd38d;background:rgba(245,158,11,.12);border:1px solid rgba(251,191,36,.35)}
+.service-checklist-disclaimer{margin:0 0 12px;padding:10px 11px;border-left:3px solid #f59e0b;border-radius:0 8px 8px 0;color:#f5d9a6;background:rgba(245,158,11,.08);font-size:11px;line-height:1.6}
+.service-official-source{display:inline-flex;align-items:center;gap:5px;margin:0 0 12px;color:#8dd5ff;font-size:11px;font-weight:800;text-decoration:none}
+.service-official-source:hover{text-decoration:underline}
+
+
+/* Homepage refresh: clearer hierarchy, compact hero and accessible service directory. */
+.cyber-hero {
+  min-height: 560px;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, .92fr);
+  gap: clamp(20px, 4vw, 56px);
+  padding: 58px clamp(22px, 7vw, 112px) 76px;
+  background:
+    radial-gradient(ellipse at 78% 44%, rgba(0,242,255,.13), transparent 37%),
+    radial-gradient(ellipse at 12% 76%, rgba(77,163,255,.09), transparent 38%),
+    linear-gradient(135deg, #0b1329 0%, #080d1b 62%, #0b1425 100%);
+}
+.cyber-hero-copy h1 {
+  max-width: 720px;
+  font-family: 'Inter', 'DM Sans', sans-serif;
+  font-size: clamp(38px, 5.2vw, 68px);
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+.cyber-hero-copy h1 em { color: #00f2ff; }
+.cyber-hero-copy > p { max-width: 560px; font-size: 15px; line-height: 1.8; }
+.cyber-trust-line { flex-wrap: wrap; font-size: 11px; }
+.cyber-shield-card {
+  border-color: rgba(0,242,255,.38);
+  background: linear-gradient(145deg, rgba(15,29,52,.97), rgba(7,14,29,.94));
+  transform: none;
+}
+.cyber-hero-visual::before {
+  background: radial-gradient(circle, rgba(0,242,255,.12), transparent 68%);
+}
+.neon-directory {
+  background:
+    radial-gradient(ellipse at 10% 0%, rgba(0,242,255,.09), transparent 34%),
+    linear-gradient(180deg, #0b1329, #080d19);
+}
+.neon-directory-heading { align-items: center; }
+.neon-directory-heading h2 { font-size: clamp(28px, 4vw, 44px); }
+.neon-directory-card {
+  min-height: 188px;
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--neon-color) 75%, transparent);
+  background: linear-gradient(150deg, #151f34, #0d1526 78%);
+  box-shadow: 0 12px 30px rgba(0,0,0,.18);
+}
+.neon-directory-card small { max-width: 100%; color: #c0cde0; line-height: 1.55; }
+.neon-directory-card:focus-visible,
+.neon-back-button:focus-visible,
+.cyber-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.service-document-preview {
+  color: #9fb4cc;
+  font-size: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 900px) {
+  .cyber-hero { min-height: auto; grid-template-columns: 1fr; padding: 54px 6% 68px; }
+  .cyber-hero-copy { max-width: 760px; }
+  .cyber-hero-visual { min-height: 350px; }
+  .cyber-shield-card { width: min(100%, 370px); min-height: 320px; }
+}
+@media (max-width: 600px) {
+  .cyber-hero { gap: 10px; padding: 38px 18px 58px; }
+  .cyber-hero-copy { padding-block: 14px; }
+  .cyber-hero-copy h1 { margin: 18px 0 14px; font-size: clamp(35px, 10vw, 48px); }
+  .cyber-hero-copy > p { font-size: 13px; }
+  .cyber-hero-actions { display: grid; grid-template-columns: 1fr; gap: 9px; margin-top: 22px; }
+  .cyber-hero-actions .cyber-button { width: 100%; min-height: 49px; }
+  .cyber-hero-visual { min-height: 300px; }
+  .cyber-shield-card { min-height: 285px; padding: 18px; }
+  .cyber-shield-emblem { transform: scale(.82); }
+  .cyber-orbit { width: 320px; height: 165px; }
+  .cyber-orbit-b { width: 350px; height: 185px; }
+  .cyber-float-tag { right: 0; top: 7%; }
+  .cyber-float-code { bottom: 3%; }
+  .cyber-hero-bottom { right: 18px; left: 18px; bottom: 16px; gap: 12px; font-size: 7px; }
+  .cyber-hero-bottom span:last-child { text-align: right; }
+  .neon-directory-card { min-height: 158px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cyber-shield-card, .cyber-orbit, .shield-aura { animation: none !important; }
+}

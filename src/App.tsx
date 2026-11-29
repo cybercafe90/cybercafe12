@@ -273,7 +273,7 @@ function Header() {
           <NavLink to="/about" onClick={close}>About Us</NavLink>
           <NavLink to="/faq" onClick={close}>FAQ</NavLink>
           <NavLink to="/contact" onClick={close}>Direct Contact</NavLink>
-          <Link className="nav-button" to="/track" onClick={close}>Track Application <ArrowUpRight size={15}/></Link>
+          <Link className="nav-button" to="/apply" onClick={close}>Start an Application <ArrowUpRight size={15}/></Link>
           <Link className="owner-entry-link" to="/admin/login" onClick={close}><LockKeyhole size={14}/> Owner Login</Link>
         </nav>
       </header>
@@ -434,14 +434,14 @@ function HomePage() {
       <section className="cyber-hero">
         <div className="cyber-hero-grid"/>
         <div className="cyber-hero-copy">
-          <span className="cyber-eyebrow"><i/> DIGITAL CIVIC INFRASTRUCTURE · SECURE DOCUMENT ASSISTANCE</span>
-          <h1>Smart Civic Assistance.<br/><em>Digitalized &amp; Secure.</em></h1>
-          <p>Fast, friendly documentation and application assistance for Srinagar Municipal Corporation, Revenue, RTO, welfare schemes and more.</p>
+          <span className="cyber-eyebrow"><i/> LOCAL DIGITAL ASSISTANCE · SRINAGAR, J&amp;K</span>
+          <h1>Your digital services.<br/><em>Made simpler.</em></h1>
+          <p>Independent, friendly help with online applications, documents, vehicle services and everyday digital tasks — with clear guidance at every step.</p>
           <div className="cyber-hero-actions">
             <Link className="cyber-button cyber-button-primary" to="/services">Explore Services <ArrowRight size={16}/></Link>
             <Link className="cyber-button cyber-button-ghost" to="/apply">Start an Application <ArrowUpRight size={16}/></Link>
           </div>
-          <div className="cyber-trust-line"><ShieldCheck size={15}/> Independent assistance · Clear updates · Customer-first support</div>
+          <div className="cyber-trust-line"><ShieldCheck size={15}/> Independent service desk · Clear updates · Customer-first support</div>
         </div>
         <div className="cyber-hero-visual" aria-label="Animated cyber shield emblem">
           <div className="cyber-orbit cyber-orbit-a"/><div className="cyber-orbit cyber-orbit-b"/>
@@ -454,7 +454,7 @@ function HomePage() {
           <span className="cyber-float-tag"><Activity size={13}/> DIGITAL SERVICE NETWORK</span>
           <span className="cyber-float-code">01 / 06 &nbsp; · &nbsp; VERIFIED WORKFLOW</span>
         </div>
-        <div className="cyber-hero-bottom"><span>01 — LOCAL SERVICE DESK</span><span>ASSISTANCE · DOCUMENTATION · TRACKING</span></div>
+        <div className="cyber-hero-bottom"><span>YOUR LOCAL DIGITAL SERVICE DESK</span><span>ASSISTANCE · DOCUMENTS · APPLICATION TRACKING</span></div>
       </section>
 
       <section className="customer-shortcuts" aria-label="Quick customer actions">
@@ -573,9 +573,9 @@ function DepartmentServiceExplorer() {
     if (!supabase) return;
     let current = true;
     void supabase.from("services").select("*").eq("is_active", true).order("name").range(0, 999)
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!current) return;
-        if (data?.length) setServiceList(data as ServiceRecord[]);
+        if (!error && data) setServiceList(data as ServiceRecord[]);
         setLoadingServices(false);
       }, () => {
         if (current) setLoadingServices(false);
@@ -583,7 +583,12 @@ function DepartmentServiceExplorer() {
     return () => { current = false; };
   }, []);
 
+  const activeServiceCounts = serviceList.reduce<Record<string, number>>((counts, service) => {
+    if (service.is_active !== false) counts[service.category_slug] = (counts[service.category_slug] ?? 0) + 1;
+    return counts;
+  }, {});
   const departments = categoryList.filter((item) => item.slug !== "all");
+  const populatedDepartments = departments.filter((item) => (activeServiceCounts[item.slug] ?? 0) > 0);
   const selected = departments.find((item) => item.slug === selectedDepartment);
   const selectedServices = serviceList.filter((item) => item.category_slug === selectedDepartment && item.is_active !== false);
   const matchingServices = serviceList.filter((item) => {
@@ -605,7 +610,7 @@ function DepartmentServiceExplorer() {
         <div>
           <span className="cyber-eyebrow">BABA'S CYBER CAFE · SERVICE DIRECTORY</span>
           <h2>{selected ? <><>{selected.name}</> <em>Services</em></> : <>Explore our <em>departments.</em></>}</h2>
-          <p>{selected ? selected.description : "Choose a department to discover the services and assistance available."}</p>
+          <p>{selected ? selected.description : "Choose a department to browse available services. Search by service name or keyword to find the right assistance."}</p>
         </div>
         {selected && <button className="neon-back-button" type="button" onClick={() => setSelectedDepartment("")}><ArrowLeft size={16}/> Back to Departments</button>}
       </div>
@@ -619,13 +624,12 @@ function DepartmentServiceExplorer() {
       {serviceQuery.trim() ? (
         <div className="neon-card-grid" aria-live="polite">
           {matchingServices.length ? matchingServices.map((service, index) => {
-            const documents = service.required_documents?.length ? service.required_documents : getServiceRequirement(service.name).documents;
             return (
               <button className={`neon-directory-card neon-service-card neon-tone-${index % 6}`} type="button" key={service.id} onClick={() => openServiceFor(service.category_slug, service.name)}>
                 <span className="neon-icon-badge"><FileCheck2 size={22}/></span>
                 <strong>{service.name}</strong>
                 <small>{categoryLabel(service.category_slug, categoryList)}</small>
-                <span className="service-document-preview">Documents: {documents.slice(0, 2).join(" · ")}</span>
+                <span className="service-document-preview">Open service details for document guidance</span>
                 <span className="neon-card-arrow"><ArrowUpRight size={16}/></span>
               </button>
             );
@@ -635,11 +639,13 @@ function DepartmentServiceExplorer() {
 
       {!selected && !serviceQuery.trim() && (
         <div className="neon-card-grid">
-          {departments.map((department, index) => (
+          {loadingServices && populatedDepartments.length === 0 ? (
+            <p className="neon-empty-state" role="status">Loading available departments…</p>
+          ) : populatedDepartments.map((department, index) => (
             <button className={`neon-directory-card neon-tone-${index % 6}`} type="button" key={department.slug} onClick={() => setSelectedDepartment(department.slug)}>
               <span className="neon-icon-badge"><CategoryIcon slug={department.slug}/></span>
               <strong>{department.name}</strong>
-              <small>View all services</small>
+              <small>{activeServiceCounts[department.slug]} active services · View department</small>
               <span className="neon-card-arrow"><ArrowUpRight size={16}/></span>
             </button>
           ))}
@@ -1180,15 +1186,22 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
   const services = seedServices.filter((item) => item.category_slug === category.slug);
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
-      <div className="service-guidance-heading"><span className="cyber-eyebrow">BEFORE YOU APPLY</span><h2>Documents Required <em>درکار کاغذات</em></h2><p>Use this as a starting checklist. The responsible department may ask for additional documents.</p></div>
+      <div className="service-guidance-heading"><span className="cyber-eyebrow">BEFORE YOU APPLY</span><h2>Document guidance <em>درکار کاغذات</em></h2><p>Check each service's source and verification status before preparing documents. A preliminary list is not an official department checklist; requirements can change by applicant and case.</p></div>
       <div className="service-guidance-list">
         {services.map((service) => {
-          const docs = service.required_documents?.length ? service.required_documents : getServiceRequirement(service.name).documents;
-          const message = `Hi, I need help with ${service.name}. Please confirm the required documents and next steps.`;
+          const hasStoredDocuments = service.required_documents?.length > 0;
+          const hasVerifiedSource = service.official_url_verified === true && Boolean(service.official_url);
+          const docs = hasStoredDocuments ? service.required_documents : getServiceRequirement(service.name).documents;
+          const message = `Hi, I need help with ${service.name}. Please confirm the latest required documents and next steps before I submit anything.`;
           return <details className="service-guidance-item" key={service.id}>
             <summary>{service.name}<ChevronDown size={17}/></summary>
+            <div className={hasVerifiedSource ? "service-checklist-status is-verified" : "service-checklist-status is-preliminary"} role="status">
+              {hasVerifiedSource ? "Source verified by our team" : "Preliminary guidance — confirmation required"}
+            </div>
             <ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul>
-            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Send documents on WhatsApp</a>
+            {!hasVerifiedSource && <p className="service-checklist-disclaimer">This list is for preparation only. Contact us to confirm the current department or provider checklist. Do not treat it as an official requirement.</p>}
+            {hasVerifiedSource && <a className="service-official-source" href={service.official_url!} target="_blank" rel="noopener noreferrer">Open verified official source <ArrowUpRight size={13}/></a>}
+            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Confirm documents on WhatsApp</a>
           </details>;
         })}
       </div>

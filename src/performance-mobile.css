@@ -58,3 +58,11 @@
 .free-announcement-note svg{flex:0 0 auto;color:#d4af37}
 @media(max-width:760px){.free-enhancements{margin:38px auto;padding:0 15px}.free-enhancements-grid{grid-template-columns:1fr}.free-faq-panel{padding:5px 14px}.free-trust-panel{padding:18px}}
 @media(prefers-reduced-motion:reduce){.free-faq-item summary svg{transition:none}}
+
+
+/* Keep the complete footer clear of the fixed mobile quick-action bar. */
+@media (max-width: 760px) {
+  .site-footer {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom));
+  }
+}
