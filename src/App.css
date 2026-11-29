@@ -2131,3 +2131,9 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
 .admin-customer-documents>a b{overflow-wrap:anywhere;font-size:9px}
 .admin-customer-documents>a small{color:var(--muted);font-size:8px;line-height:1.5}
 .admin-customer-documents>a[aria-disabled="true"]{opacity:.55;pointer-events:none}
+
+
+.admin-submitted-details{display:grid;gap:8px;margin:0 0 14px;padding:13px;border:1px solid var(--line);background:#f8f7f3}
+.admin-submitted-details>div{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:10px}
+.admin-submitted-details>div svg{color:var(--gold)}
+.admin-submitted-details>p{margin:0;color:var(--muted);font-size:10px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
