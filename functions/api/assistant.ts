@@ -5,7 +5,8 @@ type AiResult = { response?: string; choices?: { message?: { content?: string | 
 type AiBinding = {
   run(model: string, input: {
     messages: ChatMessage[];
-    max_tokens?: number;
+    max_completion_tokens?: number;
+    chat_template_kwargs?: { enable_thinking?: boolean; clear_thinking?: boolean };
     temperature?: number;
   }): Promise<AiResult>;
 };
@@ -13,7 +14,7 @@ type AiBinding = {
 type Env = { AI?: AiBinding };
 type Context = { request: Request; env: Env };
 
-const MODEL = "@cf/meta/llama-3.1-8b-instruct";
+const MODEL = "@cf/zai-org/glm-4.7-flash";
 const MAX_MESSAGE_LENGTH = 500;
 const rateWindows = new Map<string, { startedAt: number; count: number }>();
 
@@ -110,7 +111,7 @@ export const onRequestGet = async ({ request, env }: Context): Promise<Response>
     const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
     if (!withinRateLimit("health:" + ip)) return json({ error: "Rate limit reached." }, 429);
     try {
-      const result = await env.AI!.run(MODEL, { messages: [{ role: "user", content: "Reply with exactly READY." }], max_tokens: 60, temperature: 0 });
+      const result = await env.AI!.run(MODEL, { messages: [{ role: "user", content: "Reply with exactly READY." }], max_completion_tokens: 60, chat_template_kwargs: { enable_thinking: false, clear_thinking: true }, temperature: 0 });
       return json({ status: "ok", aiConfigured: true, resultKeys: Object.keys(result ?? {}), response: result?.response ?? null, choices: result?.choices ?? null });
     } catch (error) {
       return json({ status: "error", aiConfigured: true, testError: error instanceof Error ? error.message.slice(0, 240) : "unknown" }, 503);
@@ -171,7 +172,8 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
         ...history,
         { role: "user", content: message },
       ],
-      max_tokens: 420,
+      max_completion_tokens: 420,
+      chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
       temperature: 0.25,
     });
 
