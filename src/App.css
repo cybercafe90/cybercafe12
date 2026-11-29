@@ -2120,3 +2120,40 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
 .service-guidance-field .service-checklist-disclaimer{margin-top:5px}
 .service-official-source{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;color:#8bdcff;font-size:12px;font-weight:800;text-decoration:none}
 .service-official-source:hover{text-decoration:underline}
+
+
+/* Accessibility pass: legible Urdu/Nastaliq, opaque chat drawer and reduced motion. */
+.customer-chat-panel {
+  color: #f4f8ff;
+  background: #0b1329;
+  border: 1px solid rgba(0,242,255,.38);
+  box-shadow: 0 24px 70px rgba(0,0,0,.55);
+}
+.customer-chat-panel :is(.customer-chat-header,.customer-chat-security,.customer-chat-messages,.customer-chat-quick-actions,.customer-chat-compose,.customer-chat-footnote) {
+  background-color: #0b1329;
+  color: #e7f2ff;
+}
+.customer-chat-panel .customer-chat-security { color:#c5d7ec; background:#101d33; }
+.customer-chat-panel .customer-chat-bubble { color:#f4f8ff; background:#14243b; }
+.customer-chat-panel .customer-chat-message.customer .customer-chat-bubble { color:#061321; background:#00dce8; }
+.customer-chat-panel .customer-chat-tools button,
+.customer-chat-panel .customer-chat-compose input { color:#f4f8ff; }
+.customer-chat-panel .customer-chat-compose input { background:#07101f; border:1px solid rgba(0,242,255,.35); }
+.customer-chat-panel .customer-chat-bubble p[dir="rtl"] {
+  direction:rtl;
+  text-align:right;
+  font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic","Noto Sans Arabic",serif;
+  line-height:2.1;
+  font-size:1.02em;
+}
+.customer-chat-panel :is(button,a,input):focus-visible { outline:3px solid #fff; outline-offset:3px; }
+.site-shell .catalog-toolbar .search-box input {
+  color:#f8fbff !important;
+  background:#091426 !important;
+  -webkit-text-fill-color:#f8fbff;
+}
+.site-shell .catalog-toolbar .search-box input::placeholder { color:#a7b5c9 !important; opacity:1; }
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto; }
+  .customer-chat-panel *, .floating-whatsapp { animation:none !important; transition:none !important; }
+}
