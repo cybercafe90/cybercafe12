@@ -30,6 +30,16 @@ const QUICK_ACTIONS = [
   "Driving licence / RC", "Motor insurance", "Payment help",
   "Track my application", "Submit a grievance", "Talk to a human",
 ];
+const QUICK_ACTIONS_UR = [
+  "تمام سروسز دیکھیں", "ریونیو سرٹیفکیٹس", "پیدائش / وفات / ٹریڈ لائسنس",
+  "ڈرائیونگ لائسنس / آر سی", "موٹر انشورنس", "ادائیگی میں مدد",
+  "درخواست کا اسٹیٹس", "شکایت درج کریں", "عملے سے بات کریں",
+];
+const QUICK_ACTIONS_ROMAN = [
+  "Tamam services dekhein", "Revenue certificates", "Birth / death / trade licence",
+  "Driving licence / RC", "Motor insurance", "Payment help",
+  "Application status", "Shikayat darj karein", "Staff se baat karein",
+];
 
 const SENSITIVE_PATTERNS = [
   /\b(?:otp|one[- ]?time password|verification code|security code)\b\s*(?:is|:|=|-)?\s*\d{4,8}\b/i,
@@ -348,7 +358,7 @@ export default function CustomerChatAssistant() {
             <div ref={bottomRef}/>
           </div>
           <div className="customer-chat-quick-actions" aria-label="Quick help topics">
-            {QUICK_ACTIONS.map((action) => <button type="button" key={action} onClick={() => sendMessage(action)}>{action}</button>)}
+            {(chatLanguage === "ur" ? QUICK_ACTIONS_UR : chatLanguage === "roman" ? QUICK_ACTIONS_ROMAN : QUICK_ACTIONS).map((action, index) => <button type="button" key={QUICK_ACTIONS[index]} onClick={() => sendMessage(QUICK_ACTIONS[index])}>{action}</button>)}
           </div>
           <form className="customer-chat-compose" onSubmit={handleSubmit}>
             <input
