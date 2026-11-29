@@ -924,6 +924,9 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
         <label className="search-box">
           <Search size={18} />
           <input
+            type="text"
+            inputMode="search"
+            autoComplete="off"
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
@@ -3858,10 +3861,12 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             </p>
             <h2>Storage and access</h2>
             <p>
-              Once the secure backend is configured, application data is stored
-              in Supabase with access controls. Documents are stored in private
-              storage and shared only when approved. System availability depends
-              on the configured service providers.
+              Application records are stored in Supabase with role-based access
+              controls. Documents submitted through supported upload flows may be
+              stored in private storage and accessed only by authorised users for
+              service handling. Payment information may be processed by Razorpay
+              or submitted through the UPI/UTR flow shown for the relevant service.
+              We do not ask customers to send OTPs, PINs or full card credentials.
             </p>
             <h2>Your choices</h2>
             <p>
@@ -3895,8 +3900,10 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             <p>
               The responsible authority controls application rules, required
               documents, fees, processing times and decisions. Confirm current
-              requirements directly with that authority. No prices are published
-              on this website.
+              requirements directly with that authority. Fees for Instant Services
+              are displayed on the Instant Services page before an order is placed.
+              Other service enquiries may be quote-based; confirm the amount and
+              any applicable government fee before authorising payment.
             </p>
             <h2>Customer responsibilities</h2>
             <p>
@@ -3907,10 +3914,11 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             </p>
             <h2>Availability and communication</h2>
             <p>
-              Online services depend on configured third-party systems and may
-              be unavailable. A confirmation email is sent only when the email
-              integration is configured and reports success. WhatsApp is an
-              optional communication channel.
+              Online services depend on third-party systems and may be unavailable.
+              Payments are handled through the payment method displayed for the
+              specific service, including Razorpay or UPI/UTR where enabled. A UTR
+              submission is not proof of receipt; payment is confirmed only after
+              reconciliation. WhatsApp is an optional support channel.
             </p>
             <h2>Contact</h2>
             <p>
