@@ -2,6 +2,9 @@ name = "babacybercafe"
 compatibility_date = "2026-11-02"
 pages_build_output_dir = "./dist"
 
+[ai]
+binding = "AI"
+
 # Preserve the existing print-preview database binding.
 [env.preview]
 [[env.preview.d1_databases]]

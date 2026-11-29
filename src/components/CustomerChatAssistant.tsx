@@ -255,6 +255,27 @@ function buildAdvancedReply(input: string, romanUrdu: boolean): Omit<ChatMessage
   return null;
 }
 
+
+function getSafeLinks(input: string): ChatLink[] {
+  const q = input.toLowerCase();
+  if (/track|tracking|status|reference|application id/.test(q)) {
+    return [{ label: "Track application", href: TRACK_LINK }];
+  }
+  if (/insurance|policy|premium|vehicle/.test(q)) {
+    return [{ label: "Insurance desk", href: INSURANCE_LINK }];
+  }
+  if (/grievance|complaint|complain/.test(q)) {
+    return [{ label: "Submit a grievance", href: SITE + "/grievance" }, { label: "Contact support", href: CONTACT_LINK }];
+  }
+  if (/payment|pay|utr|refund/.test(q)) {
+    return [{ label: "Payment portal", href: SITE + "/pay" }, { label: "Track application", href: TRACK_LINK }];
+  }
+  if (/apply|application|service|document|certificate|licen[cs]e|pan|abha|udyam|msme/.test(q)) {
+    return [{ label: "Browse services", href: SITE + "/services" }, { label: "Start application", href: SITE + "/apply" }];
+  }
+  return [{ label: "Browse services", href: SITE + "/services" }, { label: "Contact support", href: CONTACT_LINK }];
+}
+
 export default function CustomerChatAssistant() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -266,6 +287,7 @@ export default function CustomerChatAssistant() {
     },
   ]);
   const [romanUrdu, setRomanUrdu] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [nextId, setNextId] = useState(2);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -273,6 +295,7 @@ export default function CustomerChatAssistant() {
     setMessages([{ id: 1, role: "assistant", text: "Hello! I’m the BABA'S CYBER CAFE digital assistant for Srinagar, J&K. Ask about services, documents, tracking, payments or grievances. Never share OTPs, passwords, PINs or bank details here." }]);
     setNextId(2);
     setInput("");
+    setTyping(false);
   }
 
   useEffect(() => {
@@ -282,23 +305,68 @@ export default function CustomerChatAssistant() {
     }
   }, [messages, open]);
 
-  function sendMessage(raw: string) {
+  async function sendMessage(raw: string) {
     const value = raw.trim();
-    if (!value) return;
+    if (!value || typing) return;
     const language = isRomanUrdu(value) || romanUrdu;
     setRomanUrdu(language);
     const sensitive = isSensitive(value);
-    const customerMessage: ChatMessage | null = sensitive
-      ? null
-      : { id: nextId, role: "customer", text: value };
-    const reply = isUrduScript(value) ? buildUrduReply(value) : (buildAdvancedReply(value, language) ?? buildReply(value, language));
-    setMessages((current) => [
-      ...current,
-      ...(customerMessage ? [customerMessage] : []),
-      { id: nextId + 1, role: "assistant", ...reply },
-    ]);
-    setNextId((current) => current + 2);
+    const fallbackReply = isUrduScript(value)
+      ? buildUrduReply(value)
+      : (buildAdvancedReply(value, language) ?? buildReply(value, language));
+
+    if (sensitive) {
+      setMessages((current) => [
+        ...current,
+        {
+          id: nextId + 1,
+          role: "assistant",
+          text: fallbackReply.text,
+        },
+      ]);
+      setNextId((current) => current + 2);
+      setInput("");
+      return;
+    }
+
+    const history = messages
+      .slice(-8)
+      .filter((item) => item.text && !isSensitive(item.text))
+      .map((item) => ({
+        role: item.role === "customer" ? "user" : "assistant",
+        content: item.text.slice(0, 500),
+      }));
+
+    setMessages((current) => [...current, { id: nextId, role: "customer", text: value }]);
+    setNextId((current) => current + 1);
     setInput("");
+    setTyping(true);
+
+    let reply: Omit<ChatMessage, "id" | "role"> = fallbackReply;
+    try {
+      const response = await fetch("/api/assistant", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: value, history }),
+        credentials: "same-origin",
+      });
+      if (!response.ok) throw new Error("AI assistant unavailable");
+      const result = (await response.json()) as { reply?: unknown };
+      if (typeof result.reply !== "string" || !result.reply.trim()) {
+        throw new Error("AI assistant returned an empty response");
+      }
+      reply = {
+        text: result.reply.trim().slice(0, 2400),
+        links: getSafeLinks(value),
+      };
+    } catch {
+      // Keep the existing local assistant available when AI is unavailable or its free quota is exhausted.
+    } finally {
+      setTyping(false);
+    }
+
+    setMessages((current) => [...current, { id: nextId + 1, role: "assistant", ...reply }]);
+    setNextId((current) => current + 1);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -314,7 +382,7 @@ export default function CustomerChatAssistant() {
             <div className="customer-chat-avatar"><ShieldCheck size={21}/></div>
             <div className="customer-chat-heading">
               <strong>BABA'S CYBER CAFE</strong>
-              <span><i/> SERVICE ASSISTANT · SRINAGAR</span>
+              <span><i/> AI SERVICE AGENT · SRINAGAR</span>
             </div>
             <div className="customer-chat-tools">
               <button type="button" onClick={() => setRomanUrdu((value) => !value)} aria-label="Switch language" title="Switch English / Roman Urdu"><Globe2 size={15}/><span>{romanUrdu ? "اردو / EN" : "EN / اردو"}</span></button>
@@ -341,6 +409,7 @@ export default function CustomerChatAssistant() {
                 </div>
               </article>
             ))}
+            {typing && <article className="customer-chat-message assistant" role="status"><span className="customer-chat-message-mark"><ShieldCheck size={13}/></span><div className="customer-chat-bubble"><p>Preparing your answer…</p></div></article>}
             <div ref={bottomRef}/>
           </div>
           <div className="customer-chat-quick-actions" aria-label="Quick help topics">
@@ -358,7 +427,7 @@ export default function CustomerChatAssistant() {
             />
             <button type="submit" disabled={!input.trim()} aria-label="Send message"><Send size={17}/></button>
           </form>
-          <div className="customer-chat-footnote"><FileText size={11}/> Website guidance only · Not monitored live · Messages are not saved</div>
+          <div className="customer-chat-footnote"><FileText size={11}/> Website guidance only · Not monitored live · AI assistance · Chat is not saved</div>
         </section>
       )}
       <button className={open ? "customer-chat-launcher is-open" : "customer-chat-launcher"} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={open ? "Close customer assistant" : "Open customer assistant"}>
