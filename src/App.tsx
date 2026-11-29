@@ -837,9 +837,12 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
       request = request
         .order("is_featured", { ascending: false })
         .order("name", { ascending: true });
-    void request
-      .range((page - 1) * pageSize, page * pageSize - 1)
-      .then(({ data, count, error }) => {
+    void (async () => {
+      try {
+        const { data, count, error } = await request.range(
+          (page - 1) * pageSize,
+          page * pageSize - 1,
+        );
         if (!current) return;
         if (error) {
           console.error("Live service catalogue request failed:", error);
@@ -853,15 +856,15 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
         setRemoteCount(count ?? data?.length ?? 0);
         setRemoteLoadError("");
         setRemoteLoadState("ready");
-      })
-      .catch((error: unknown) => {
+      } catch (error) {
         if (!current) return;
         console.error("Live service catalogue request failed:", error);
         setRemoteServices([]);
         setRemoteCount(0);
         setRemoteLoadError("The live catalogue could not be reached. Showing the basic service directory instead.");
         setRemoteLoadState("error");
-      });
+      }
+    })();
     return () => {
       current = false;
     };
