@@ -332,7 +332,7 @@ export default function CustomerChatAssistant() {
               <article className={message.role === "assistant" ? "customer-chat-message assistant" : "customer-chat-message customer"} key={message.id}>
                 {message.role === "assistant" && <span className="customer-chat-message-mark"><ShieldCheck size={13}/></span>}
                 <div className="customer-chat-bubble">
-                  <p>{message.text}</p>
+                  <p dir={isUrduScript(message.text) ? "rtl" : "auto"}>{message.text}</p>
                   {message.links && message.links.length > 0 && (
                     <div className="customer-chat-links">
                       {message.links.map((link) => (
