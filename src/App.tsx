@@ -69,6 +69,9 @@ const PrintAdminPortal = lazy(() => import("./pages/PrintAdminPortal"));
 const InstantApiAdminPortal = lazy(() => import("./pages/InstantApiAdminPortal"));
 const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPortal"));
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
+const CustomerAuthPage = lazy(() => import("./pages/CustomerPortal").then((module) => ({ default: module.CustomerAuthPage })));
+const ServiceApplicationPage = lazy(() => import("./pages/CustomerPortal").then((module) => ({ default: module.ServiceApplicationPage })));
+const CustomerDashboardPage = lazy(() => import("./pages/CustomerPortal").then((module) => ({ default: module.CustomerDashboardPage })));
 import "./App.css";
 import "./cyber-theme.css";
 import "./portal-experience.css";
@@ -265,9 +268,10 @@ function Header() {
         </button>
         <nav className={open ? "main-nav is-open" : "main-nav"} aria-label="Main navigation">
           <NavLink to="/services" onClick={close}>Services Hub</NavLink>
+          <NavLink to="/account" onClick={close}>Customer Login</NavLink>
           <NavLink to="/instant-services" onClick={close}>Instant Services</NavLink>
           <NavLink to="/challan" onClick={close}>Check Challan</NavLink>
-          <NavLink to="/dashboard" onClick={close}>Security Vault</NavLink>
+          <NavLink to="/dashboard" onClick={close}>My Applications</NavLink>
           <NavLink to="/track" onClick={close}>Track Reference</NavLink>
           <NavLink to="/about" onClick={close}>About Us</NavLink>
           <NavLink to="/faq" onClick={close}>FAQ</NavLink>
@@ -1272,38 +1276,6 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
   );
 }
 
-function ApplicationPage() {
-  const settings = useSiteSettings();
-  const [params] = useSearchParams();
-  const [name, setName] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [service, setService] = useState(params.get("service") ?? "");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const serviceOptions = [...new Set(seedServices.map((item) => item.name))].sort((a,b) => a.localeCompare(b));
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    if (!/^\d{10}$/.test(mobile.replace(/\D/g, ""))) { setError("Please enter a valid 10-digit mobile number."); return; }
-    const text = ["New customer enquiry — BABA'S CYBER CAFE", `Name: ${name.trim()}`, `Phone: +91 ${mobile.replace(/\D/g, "")}`, `Service: ${service}`, `Message: ${message.trim() || "Please contact me with the next steps."}`].join("\n");
-    window.open(`https://wa.me/${settings.contact.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-  }
-  return (
-    <main className="content-page narrow-page">
-      <PageIntro eyebrow="QUICK ENQUIRY" title="Tell us what you need." copy="Fill in four short details. WhatsApp will open with your message ready to send to our team." />
-      <form className="form-panel quick-whatsapp-form" onSubmit={submit}>
-        <label className="field"><span>Name <i>*</i></span><input value={name} onChange={(event)=>setName(event.target.value)} placeholder="Your full name" autoComplete="name" required maxLength={100}/></label>
-        <label className="field"><span>Phone <i>*</i></span><input type="tel" value={mobile} onChange={(event)=>setMobile(event.target.value)} placeholder="10-digit mobile number" autoComplete="tel-national" inputMode="numeric" required maxLength={15}/></label>
-        <label className="field"><span>Service <i>*</i></span><select value={service} onChange={(event)=>setService(event.target.value)} required><option value="">Choose a service</option>{serviceOptions.map((item)=><option value={item} key={item}>{item}</option>)}</select></label>
-        <label className="field"><span>Message</span><textarea value={message} onChange={(event)=>setMessage(event.target.value)} placeholder="Tell us briefly what help you need…" rows={4} maxLength={1000}/></label>
-        {error && <p className="cyber-error" role="alert">{error}</p>}
-        <button className="cyber-button cyber-button-primary" type="submit"><MessageCircle size={17}/> Send enquiry on WhatsApp</button>
-        <p className="field-helper">Your message is sent only after you review and press Send in WhatsApp. Do not share passwords, PINs or OTPs.</p>
-      </form>
-    </main>
-  );
-}
-
 type CustomerPaymentSummary = {
   application: { tracking_id: string; full_name: string; mobile: string; service_name: string };
   payment: { amount: number | string; status: "pending" | "claimed" | "paid" | "needs_review"; claimed_utr?: string | null; utr?: string | null; paid_at?: string | null };
@@ -1513,35 +1485,6 @@ function TrackPage() {
 function StatusTag({ status }: { status: string }) {
   const key = status.toLowerCase().replaceAll(" ", "-");
   return <span className={`status-tag status-${key}`}>{status}</span>;
-}
-
-function CustomerDashboard() {
-  const destinations = [
-    { number: "01", title: "Apply for a service", copy: "Choose a department, tell us what you need and receive a reference number.", action: "Start application", to: "/apply", icon: <FileCheck2 size={21}/> },
-    { number: "02", title: "Track an application", copy: "Check progress and customer-visible updates using your reference and registered mobile.", action: "Track request", to: "/track", icon: <Search size={21}/> },
-    { number: "03", title: "Motor insurance", copy: "Request a third-party policy quote and follow payment verification and policy delivery.", action: "Open insurance", to: "/instant-tp-preview", icon: <ShieldCheck size={21}/> },
-    { number: "04", title: "Print documents", copy: "Send documents for printing and follow your print order.", action: "Open print service", to: "/print", icon: <Printer size={21}/> },
-  ];
-  return (
-    <main className="content-page customer-hub-page">
-      <div className="customer-hub-intro">
-        <span className="eyebrow">BABA'S CYBER CAFE · CUSTOMER PORTAL</span>
-        <h1>Your services, <em>made simple.</em></h1>
-        <p>Choose what you need. We will guide you through each step and keep your application reference handy.</p>
-      </div>
-      <section className="customer-hub-grid" aria-label="Customer services">
-        {destinations.map((item) => (
-          <article className="customer-hub-card" key={item.number}>
-            <div className="customer-hub-card-top"><span>{item.number}</span><i>{item.icon}</i></div>
-            <h2>{item.title}</h2>
-            <p>{item.copy}</p>
-            <Link to={item.to}>{item.action} <ArrowRight size={16}/></Link>
-          </article>
-        ))}
-      </section>
-      <div className="customer-hub-help"><span><ShieldCheck size={18}/></span><div><b>Need a little help?</b><p>Call our Srinagar service desk at +91 7006865909 or email support@babacybercafe.in. Never share passwords, PINs or OTPs.</p></div></div>
-    </main>
-  );
 }
 
 function WebsiteSettingsEditor() {
@@ -4075,10 +4018,11 @@ function RoutedApp() {
         <Route path="/print" element={<PrintPortal />} />
         <Route path="/print/admin" element={<PrintAdminPortal />} />
         <Route path="/insurance/admin" element={<InsurancePortal admin />} />
-        <Route path="/apply" element={<ApplicationPage />} />
+        <Route path="/apply" element={<ServiceApplicationPage />} />
         <Route path="/challan" element={<ChallanPortal />} />
         <Route path="/track" element={<TrackPage />} />
-        <Route path="/dashboard" element={<CustomerDashboard />} />
+        <Route path="/dashboard" element={<CustomerDashboardPage />} />
+        <Route path="/account" element={<CustomerAuthPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<LegalPage privacy />} />
         <Route path="/terms" element={<LegalPage />} />
