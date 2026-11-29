@@ -147,6 +147,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .select-wrap select { width: 100%; padding: 0 16px 0 0; appearance: none; border: 0; outline: 0; color: #44443d; background: transparent; font-size: 10px; }
 .select-wrap > svg { position: absolute; right: 10px; bottom: 11px; color: #858479; pointer-events: none; }
 .catalog-meta { display: flex; justify-content: space-between; gap: 15px; padding: 16px 1px; color: #75746b; font-size: 9px; }
+.catalog-load-warning { margin: 0 0 16px; padding: 11px 13px; border: 1px solid #d8b56a; border-radius: 8px; color: #664b16; background: #fff8e8; font-size: 12px; line-height: 1.5; }
 .service-grid { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .service-card { display: flex; min-height: 230px; flex-direction: column; padding: 19px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--white); transition: background .18s ease; }
 .service-card:hover { background: #fbfaf6; }
