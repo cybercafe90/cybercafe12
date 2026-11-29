@@ -273,7 +273,7 @@ function Header() {
           <NavLink to="/about" onClick={close}>About Us</NavLink>
           <NavLink to="/faq" onClick={close}>FAQ</NavLink>
           <NavLink to="/contact" onClick={close}>Direct Contact</NavLink>
-          <Link className="nav-button" to="/track" onClick={close}>Track Application <ArrowUpRight size={15}/></Link>
+          <Link className="nav-button" to="/apply" onClick={close}>Start an Application <ArrowUpRight size={15}/></Link>
           <Link className="owner-entry-link" to="/admin/login" onClick={close}><LockKeyhole size={14}/> Owner Login</Link>
         </nav>
       </header>
@@ -573,9 +573,9 @@ function DepartmentServiceExplorer() {
     if (!supabase) return;
     let current = true;
     void supabase.from("services").select("*").eq("is_active", true).order("name").range(0, 999)
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!current) return;
-        if (data?.length) setServiceList(data as ServiceRecord[]);
+        if (!error && data) setServiceList(data as ServiceRecord[]);
         setLoadingServices(false);
       }, () => {
         if (current) setLoadingServices(false);
@@ -583,7 +583,12 @@ function DepartmentServiceExplorer() {
     return () => { current = false; };
   }, []);
 
+  const activeServiceCounts = serviceList.reduce<Record<string, number>>((counts, service) => {
+    if (service.is_active !== false) counts[service.category_slug] = (counts[service.category_slug] ?? 0) + 1;
+    return counts;
+  }, {});
   const departments = categoryList.filter((item) => item.slug !== "all");
+  const populatedDepartments = departments.filter((item) => (activeServiceCounts[item.slug] ?? 0) > 0);
   const selected = departments.find((item) => item.slug === selectedDepartment);
   const selectedServices = serviceList.filter((item) => item.category_slug === selectedDepartment && item.is_active !== false);
   const matchingServices = serviceList.filter((item) => {
@@ -634,11 +639,13 @@ function DepartmentServiceExplorer() {
 
       {!selected && !serviceQuery.trim() && (
         <div className="neon-card-grid">
-          {departments.map((department, index) => (
+          {loadingServices && populatedDepartments.length === 0 ? (
+            <p className="neon-empty-state" role="status">Loading available departments…</p>
+          ) : populatedDepartments.map((department, index) => (
             <button className={`neon-directory-card neon-tone-${index % 6}`} type="button" key={department.slug} onClick={() => setSelectedDepartment(department.slug)}>
               <span className="neon-icon-badge"><CategoryIcon slug={department.slug}/></span>
               <strong>{department.name}</strong>
-              <small>{serviceList.filter((service) => service.category_slug === department.slug && service.is_active !== false).length} services listed · View department</small>
+              <small>{activeServiceCounts[department.slug]} active services · View department</small>
               <span className="neon-card-arrow"><ArrowUpRight size={16}/></span>
             </button>
           ))}
