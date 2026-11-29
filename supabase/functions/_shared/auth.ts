@@ -7,6 +7,22 @@ export function serviceClient(): SupabaseClient {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
 }
 
+
+export async function getRequestUser(request: Request): Promise<User | null> {
+  const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!token) return null
+  const url = Deno.env.get('SUPABASE_URL')
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
+  if (!url || !anonKey) throw new Error('Authentication service is not configured.')
+  const userClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: 'Bearer ' + token } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const { data: { user }, error } = await userClient.auth.getUser(token)
+  if (error || !user) throw new Error('Customer sign-in required.')
+  return user
+}
+
 export async function verifyOwner(request: Request, admin: SupabaseClient): Promise<User> {
   const authorization = request.headers.get('authorization')
   const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
