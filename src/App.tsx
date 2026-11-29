@@ -1206,7 +1206,7 @@ function printApplicationReceipt(details: {
 }
 
 function ServiceGuidancePanel({ category }: { category?: Category }) {
-  const [loaded, setLoaded] = useState<{ slug: string; items: ServiceRecord[] } | null>(null);
+  const [loaded, setLoaded] = useState<{ slug: string; items: ServiceRecord[]; schemaReady: boolean } | null>(null);
   const categorySlug = category?.slug;
 
   useEffect(() => {
@@ -1214,19 +1214,31 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
     let current = true;
     void supabase
       .from("services")
-      .select("*")
+      .select("id, category_slug, name, description, required_documents, eligibility, application_method, official_url, official_url_verified, required_documents_verified, eligibility_verified, application_method_verified, guidance_last_verified_at, is_active, is_featured, created_at")
       .eq("category_slug", categorySlug)
       .eq("is_active", true)
       .order("name", { ascending: true })
       .then(({ data, error }) => {
-        if (current && !error && data) setLoaded({ slug: categorySlug, items: data as ServiceRecord[] });
+        if (!current) return;
+        if (error) {
+          console.error("Verified service guidance could not be loaded:", error);
+          setLoaded({ slug: categorySlug, items: [], schemaReady: false });
+          return;
+        }
+        setLoaded({ slug: categorySlug, items: (data ?? []) as ServiceRecord[], schemaReady: true });
+      })
+      .catch((error: unknown) => {
+        if (!current) return;
+        console.error("Verified service guidance could not be loaded:", error);
+        setLoaded({ slug: categorySlug, items: [], schemaReady: false });
       });
     return () => { current = false; };
   }, [categorySlug]);
 
   if (!category || !categorySlug) return null;
   const fallback = seedServices.filter((item) => item.category_slug === categorySlug);
-  const services = loaded?.slug === categorySlug ? loaded.items : fallback;
+  const guidanceReady = loaded?.slug === categorySlug && loaded.schemaReady;
+  const services = guidanceReady ? loaded.items : fallback;
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
       <div className="service-guidance-heading">
@@ -1234,13 +1246,14 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
         <h2>Documents &amp; application guidance <em>درکار کاغذات</em></h2>
         <p>We publish a checklist only when it is supported by an official service source. Applicant-specific rules and current portal instructions always take priority. BABA'S CYBER CAFE provides independent assistance and does not decide eligibility or approvals.</p>
       </div>
+      {!guidanceReady && <p className="service-guidance-notice" role="status">Verified guidance data is not currently available. No unverified document checklist or eligibility instructions are displayed. Please contact us to confirm the current requirements for your case.</p>}
       <div className="service-guidance-list">
         {services.map((service) => {
           const docs = Array.isArray(service.required_documents) ? service.required_documents : [];
-          const hasVerifiedSource = service.official_url_verified === true && Boolean(service.official_url);
-          const docsVerified = service.required_documents_verified === true && docs.length > 0;
-          const eligibilityVerified = service.eligibility_verified === true && Boolean(service.eligibility?.trim());
-          const methodVerified = service.application_method_verified === true && Boolean(service.application_method?.trim());
+          const hasVerifiedSource = guidanceReady && service.official_url_verified === true && Boolean(service.official_url);
+          const docsVerified = guidanceReady && service.required_documents_verified === true && docs.length > 0;
+          const eligibilityVerified = guidanceReady && service.eligibility_verified === true && Boolean(service.eligibility?.trim());
+          const methodVerified = guidanceReady && service.application_method_verified === true && Boolean(service.application_method?.trim());
           const message = `Hi, I need help with ${service.name}. Please confirm the current official checklist and application steps for my case.`;
           return <details className="service-guidance-item" key={service.id}>
             <summary>{service.name}<ChevronDown size={17}/></summary>
