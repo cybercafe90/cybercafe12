@@ -11,3 +11,9 @@ binding = "AI"
 binding = "DB"
 database_name = "baba-print-preview-orders"
 database_id = "f56bfe6a-0ffc-4d56-b412-4a318c9816ef"
+
+[env.preview.ai]
+binding = "AI"
+
+[env.production.ai]
+binding = "AI"
