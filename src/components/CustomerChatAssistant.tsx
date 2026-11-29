@@ -321,14 +321,15 @@ export default function CustomerChatAssistant() {
     const scriptedReply = isUrduScript(value)
       ? buildUrduReply(value)
       : (buildAdvancedReply(value, language) ?? buildReply(value, language));
-    const serviceQuestion = /\b(domicile|income|birth|death|trade licen[cs]e|driving licen[cs]e|learner|rc transfer|jamabandi|girdawari|pan|udyam|msme|abha|labour|handloom|artisan|insurance|documents?|eligibility|certificate|service)\b/i.test(value) || /[\u0600-\u06FF]/.test(value);
+    const catalogueQuestion = /\b(what services?|which services?|what can you help|what do you offer)\b/i.test(value) || /kon si service|kaun si service/i.test(value);
+    const serviceQuestion = catalogueQuestion || /\b(domicile|income|birth|death|trade licen[cs]e|driving licen[cs]e|learner|rc transfer|jamabandi|girdawari|pan|udyam|msme|abha|labour|handloom|artisan|insurance|documents?|eligibility|certificate|services?)\b/i.test(value) || /[\u0600-\u06FF]/.test(value);
     const fallbackReply = serviceQuestion
       ? {
           text: isUrduScript(value)
-            ? "میں آپ کو درست سروس تک رہنمائی دے سکتا ہوں، لیکن سرکاری دستاویزات اور اہلیت کی فہرست موجودہ سرکاری پورٹل سے تصدیق کرنا ضروری ہے۔ میں اندازے سے معلومات نہیں دوں گا۔ براہِ کرم سروس کیٹلاگ دیکھیں یا ہماری سروس ڈیسک سے رابطہ کریں۔"
+            ? (catalogueQuestion ? "ہم Revenue، SMC، RTO، Insurance، Labour، Handloom & Handicrafts اور Central services کے بارے میں رہنمائی دیتے ہیں۔ موجودہ سروسز کی مکمل فہرست کے لیے سروس کیٹلاگ دیکھیں۔" : "میں آپ کو درست سروس تک رہنمائی دے سکتا ہوں، لیکن سرکاری دستاویزات اور اہلیت کی فہرست موجودہ سرکاری پورٹل سے تصدیق کرنا ضروری ہے۔ میں اندازے سے معلومات نہیں دوں گا۔ براہِ کرم سروس کیٹلاگ دیکھیں یا ہماری سروس ڈیسک سے رابطہ کریں۔")
             : language
-              ? "Main aap ko sahi service tak guide kar sakta hoon, lekin official documents aur eligibility ki list current government portal se verify karni hogi. Main andaza nahi lagaunga. Service catalogue dekhein ya service desk se rabta karein."
-              : "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I will not guess. Please open the service catalogue or contact our service desk for a verified checklist.",
+              ? (catalogueQuestion ? "Hum Revenue, SMC, RTO, Insurance, Labour, Handloom & Handicrafts aur Central services mein madad karte hain. Exact available services ke liye catalogue dekhein." : "Main aap ko sahi service tak guide kar sakta hoon, lekin official documents aur eligibility ki list current government portal se verify karni hogi. Main andaza nahi lagaunga. Service catalogue dekhein ya service desk se rabta karein.")
+              : (catalogueQuestion ? "I can guide you across Revenue, SMC, RTO, Insurance, Labour, Handloom & Handicrafts and Central services. Check the live service catalogue for the exact current listings." : "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I will not guess. Please open the service catalogue or contact our service desk for a verified checklist."),
           links: getSafeLinks(value),
         }
       : scriptedReply;
