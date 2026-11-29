@@ -1965,10 +1965,11 @@ function AdminPage() {
       setActiveDocuments([]);
       return;
     }
+    const client = supabase;
     let current = true;
     setDocumentsLoading(true);
     void (async () => {
-      const { data, error: documentError } = await supabase
+      const { data, error: documentError } = await client
         .from("application_documents")
         .select("id, file_name, storage_path, mime_type, file_size_bytes, is_customer_visible, uploaded_by, created_at")
         .eq("application_id", active.id)
@@ -1980,7 +1981,7 @@ function AdminPage() {
         return;
       }
       const documents = await Promise.all((data ?? []).map(async (item) => {
-        const { data: signed } = await supabase.storage
+        const { data: signed } = await client.storage
           .from("application-documents")
           .createSignedUrl(item.storage_path, 300, { download: item.file_name });
         return { ...item, url: signed?.signedUrl ?? "" };
