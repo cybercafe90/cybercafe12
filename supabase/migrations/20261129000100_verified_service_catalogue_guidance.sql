@@ -5,16 +5,12 @@ alter table public.services
   add column if not exists application_method_verified boolean not null default false,
   add column if not exists guidance_last_verified_at date;
 
--- Fail closed: clear legacy checklists, unverified guidance and old source flags before reseeding.
+-- Preserve existing owner-entered service content. Legacy guidance remains unverified
+-- until explicitly reviewed; the public UI must only display fields whose flags are true.
 update public.services
-set required_documents = '{}'::text[],
-    required_documents_verified = false,
-    eligibility = '',
+set required_documents_verified = false,
     eligibility_verified = false,
-    application_method = '',
     application_method_verified = false,
-    official_url = null,
-    official_url_verified = false,
     guidance_last_verified_at = null
 where is_active = true;
 
