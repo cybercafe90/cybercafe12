@@ -3798,6 +3798,13 @@ function ContactPage() {
           <ArrowUpRight size={16} />
         </a>
       </div>
+      <div className="contact-enquiry-cta">
+        <div>
+          <strong>Prefer to send an online enquiry?</strong>
+          <p>Use our short enquiry form and continue securely through the existing customer enquiry process.</p>
+        </div>
+        <Link className="button button-dark" to="/apply">Send an online enquiry <ArrowUpRight size={15} /></Link>
+      </div>
       <div className="location-note">
         <Landmark size={20} />
         <div>
