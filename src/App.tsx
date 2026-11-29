@@ -592,8 +592,7 @@ function DepartmentServiceExplorer() {
   const selectedServices = serviceList.filter((item) => item.category_slug === selectedDepartment && item.is_active !== false);
   const matchingServices = serviceList.filter((item) => {
     if (item.is_active === false) return false;
-    const requirement = getServiceRequirement(item.name);
-    const haystack = [item.name, categoryLabel(item.category_slug, categoryList), item.description, ...requirement.documents, ...(item.required_documents ?? [])].join(" ").toLowerCase();
+    const haystack = [item.name, categoryLabel(item.category_slug, categoryList), item.description, ...(item.required_documents ?? [])].join(" ").toLowerCase();
     return haystack.includes(serviceQuery.trim().toLowerCase());
   });
   const uploadPrint = selectedDepartment === "upload-print";
