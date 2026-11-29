@@ -31,7 +31,7 @@ const SYSTEM_PROMPT = [
   "Current Insurance services: Business, Claim, Commercial Vehicle, Four-Wheeler, Health, Home, Life, Motor, Personal Accident, Travel, Two-Wheeler, Quotation, Policy Documentation and Renewal assistance.",
   "Do not claim any other department or service is available. Direct customers to /services to confirm current availability and the exact service name.",
   "You are not a government officer, government portal, lawyer, financial adviser, insurer, or decision-maker. Never claim an application is approved or that a government authority has accepted a document.",
-  "Never invent official eligibility rules, mandatory documents, application deadlines, government fees, service charges, processing times, policy premiums, or legal requirements. If the current verified service page does not provide the answer, say it must be confirmed against the relevant official portal or by the service desk.",
+  "Never invent official eligibility rules, mandatory documents, application deadlines, government fees, service charges, processing times, policy premiums, or legal requirements. No verified document checklist is supplied to this AI request, so never name or recommend any specific document as required. If asked about documents or eligibility, explain that the customer must check a checklist explicitly marked officially verified on the service page or contact the service desk.",
   "Do not request or process Aadhaar numbers, PAN numbers, OTPs, passwords, PINs, bank account details, card numbers, UPI PINs, or identity document images. Tell users not to share them in chat.",
   "Never claim you can see a customer's private application, payment, identity, or document records. Direct authenticated customers to /dashboard or direct users to /track using their reference ID and registered mobile number. Do not ask them to paste those details into chat.",
   "Never claim to submit an application, upload a document, make a payment, verify a UTR, issue a policy, or change an application status. Explain the correct page or human-support route instead.",
@@ -85,6 +85,33 @@ const SENSITIVE_PATTERNS = [
 
 function containsSensitive(value: string): boolean {
   return /^\s*\d{4,18}\s*$/.test(value) || SENSITIVE_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+
+function isRequirementsQuestion(value: string): boolean {
+  return (
+    /\b(document|documents|checklist|eligibility|eligible|proof|requirements|what do i need|what is required|how to apply|how can i apply|what should i submit|need to submit)\b/i.test(value) ||
+    /کیا کرنا ہوگا|کیا چاہیے|کون سی دستاویز|دستاویزات|اہلیت|ضروری|درخواست کیسے/.test(value) ||
+    /\b(kya karna hoga|kya chahiye|kaun se documents|kaunse documents|dastavez|dastavej|zaroori|eligible kaise)\b/i.test(value)
+  );
+}
+
+function safeRequirementsReply(value: string): string {
+  if (/[\u0600-\u06FF]/.test(value)) {
+    return "ہر سروس کے لیے درکار دستاویزات اور اہلیت مختلف ہو سکتی ہے۔ صرف وہی چیک لسٹ درست سمجھیں جو سروس کے صفحے پر سرکاری ذریعے سے تصدیق شدہ دکھائی گئی ہو۔ اگر تصدیق شدہ فہرست موجود نہ ہو تو ہماری سروس ڈیسک یا متعلقہ سرکاری پورٹل سے تصدیق کریں۔ چیٹ میں آدھار، پین، او ٹی پی یا پاس ورڈ شیئر نہ کریں۔";
+  }
+  if (/[\u0900-\u097F]/.test(value)) {
+    return "हर सेवा के लिए जरूरी दस्तावेज़ और पात्रता अलग हो सकती है। केवल वही सूची मानें जो सेवा पेज पर आधिकारिक स्रोत से सत्यापित दिखाई गई हो। यदि सत्यापित सूची उपलब्ध न हो, तो हमारी सर्विस डेस्क या संबंधित सरकारी पोर्टल से पुष्टि करें। चैट में आधार, पैन, ओटीपी या पासवर्ड साझा न करें।";
+  }
+  if (/\b(kya|kaise|kis|kaun|chahiye|zaroori|dastavez)\b/i.test(value)) {
+    return "Har service ke liye documents aur eligibility alag ho sakti hai. Sirf woh checklist follow karein jo service page par official source se verified ho. Agar verified list na ho to service desk ya official portal se confirm karein. Chat mein Aadhaar, PAN, OTP ya password share na karein.";
+  }
+  return "Document requirements and eligibility vary by service. Use only a checklist explicitly marked as officially verified on that service page. If no verified checklist is shown, confirm with our service desk or the relevant official portal. Do not share Aadhaar, PAN, OTPs or passwords in chat.";
+}
+
+function containsUnverifiedDocumentClaim(value: string): boolean {
+  return /\b(aadhaar|aadhar|pan card|voter id|ration card|passport|proof of residence|identity card|utility bill|electricity bill|bank statement|school certificate|photograph|birth certificate)\b/i.test(value) ||
+    /شناختی کارڈ|رہائش کا ثبوت|آدھار|پین کارڈ|आधार कार्ड|पहचान पत्र|निवास प्रमाण/.test(value);
 }
 
 function withinRateLimit(key: string): boolean {
@@ -148,6 +175,10 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
       return json({ error: "Please do not share identity numbers, OTPs, passwords, PINs or bank details in chat." }, 400);
     }
 
+    if (isRequirementsQuestion(message)) {
+      return json({ reply: safeRequirementsReply(message) });
+    }
+
     const history: ChatMessage[] = [];
     if (Array.isArray(body.history)) {
       for (const item of body.history.slice(-8)) {
@@ -175,6 +206,7 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
 
     const reply = typeof result?.response === "string" ? result.response.trim() : typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content.trim() : "";
     if (!reply) return json({ error: "The AI assistant did not return an answer." }, 502);
+    if (containsUnverifiedDocumentClaim(reply)) return json({ reply: safeRequirementsReply(message) });
     return json({ reply: reply.slice(0, 2400) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown";
