@@ -619,7 +619,6 @@ function DepartmentServiceExplorer() {
       {serviceQuery.trim() ? (
         <div className="neon-card-grid" aria-live="polite">
           {matchingServices.length ? matchingServices.map((service, index) => {
-            const documents = service.required_documents?.length ? service.required_documents : getServiceRequirement(service.name).documents;
             return (
               <button className={`neon-directory-card neon-service-card neon-tone-${index % 6}`} type="button" key={service.id} onClick={() => openServiceFor(service.category_slug, service.name)}>
                 <span className="neon-icon-badge"><FileCheck2 size={22}/></span>
