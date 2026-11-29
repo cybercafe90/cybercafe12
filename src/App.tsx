@@ -1947,6 +1947,9 @@ function AdminPage() {
   const [featureService, setFeatureService] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [documentFileName, setDocumentFileName] = useState("");
+  const [activeDocuments, setActiveDocuments] = useState<{ id: string; file_name: string; storage_path: string; mime_type: string; file_size_bytes: number; is_customer_visible: boolean; uploaded_by: string | null; created_at: string; url: string }[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
+  const [documentsVersion, setDocumentsVersion] = useState(0);
   const [adminServices, setAdminServices] = useState<ServiceRecord[]>([]);
   const [serviceSearch, setServiceSearch] = useState("");
   const [servicePage, setServicePage] = useState(1);
@@ -1957,6 +1960,37 @@ function AdminPage() {
   const [csvFileName, setCsvFileName] = useState("");
   const [csvPreviewError, setCsvPreviewError] = useState("");
   const [csvImportPhase, setCsvImportPhase] = useState("");
+  useEffect(() => {
+    if (!supabase || !active) {
+      setActiveDocuments([]);
+      return;
+    }
+    let current = true;
+    setDocumentsLoading(true);
+    void (async () => {
+      const { data, error: documentError } = await supabase
+        .from("application_documents")
+        .select("id, file_name, storage_path, mime_type, file_size_bytes, is_customer_visible, uploaded_by, created_at")
+        .eq("application_id", active.id)
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (documentError) {
+        if (current) setError("Customer documents could not be loaded. Check the owner storage permissions.");
+        if (current) setDocumentsLoading(false);
+        return;
+      }
+      const documents = await Promise.all((data ?? []).map(async (item) => {
+        const { data: signed } = await supabase.storage
+          .from("application-documents")
+          .createSignedUrl(item.storage_path, 300, { download: item.file_name });
+        return { ...item, url: signed?.signedUrl ?? "" };
+      }));
+      if (current) setActiveDocuments(documents);
+      if (current) setDocumentsLoading(false);
+    })();
+    return () => { current = false; };
+  }, [active?.id, documentsVersion]);
+
   const csvReview = csvRows.map((row, index) => {
     const issues: string[] = [];
     const name = row.name?.trim() ?? "";
@@ -2582,6 +2616,7 @@ function AdminPage() {
       setNotice(
         "Document uploaded to private storage. It appears in tracking only after the application is Approved or Completed.",
       );
+      setDocumentsVersion((version) => version + 1);
       try {
         const { data } = await supabase.auth.getSession();
         const notification = await callFunction<{
@@ -3304,6 +3339,19 @@ function AdminPage() {
                     <X size={18} />
                   </button>
                 </div>
+                <section className="admin-customer-documents" aria-label="Application documents">
+                  <div className="admin-customer-documents-head">
+                    <strong>Application documents</strong>
+                    <span>{activeDocuments.length}</span>
+                  </div>
+                  {documentsLoading ? <p>Loading private documents…</p> : activeDocuments.length ? activeDocuments.map((document) => (
+                    <a href={document.url || undefined} key={document.id} target="_blank" rel="noreferrer" aria-disabled={!document.url}>
+                      <FileText size={15}/>
+                      <span><b>{document.file_name}</b><small>{document.is_customer_visible ? "Shared with customer" : "Customer upload · staff review"} · {new Date(document.created_at).toLocaleString("en-IN")} · {(document.file_size_bytes / 1024 / 1024).toFixed(2)} MB</small></span>
+                      <ArrowUpRight size={14}/>
+                    </a>
+                  )) : <p>No documents have been uploaded for this application yet.</p>}
+                </section>
                 <form onSubmit={saveUpdate}>
                   <label className="field">
                     <span>Application status</span>
