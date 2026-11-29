@@ -434,14 +434,14 @@ function HomePage() {
       <section className="cyber-hero">
         <div className="cyber-hero-grid"/>
         <div className="cyber-hero-copy">
-          <span className="cyber-eyebrow"><i/> DIGITAL CIVIC INFRASTRUCTURE · SECURE DOCUMENT ASSISTANCE</span>
-          <h1>Smart Civic Assistance.<br/><em>Digitalized &amp; Secure.</em></h1>
-          <p>Fast, friendly documentation and application assistance for Srinagar Municipal Corporation, Revenue, RTO, welfare schemes and more.</p>
+          <span className="cyber-eyebrow"><i/> LOCAL DIGITAL ASSISTANCE · SRINAGAR, J&amp;K</span>
+          <h1>Your digital services.<br/><em>Made simpler.</em></h1>
+          <p>Independent, friendly help with online applications, documents, vehicle services and everyday digital tasks — with clear guidance at every step.</p>
           <div className="cyber-hero-actions">
             <Link className="cyber-button cyber-button-primary" to="/services">Explore Services <ArrowRight size={16}/></Link>
             <Link className="cyber-button cyber-button-ghost" to="/apply">Start an Application <ArrowUpRight size={16}/></Link>
           </div>
-          <div className="cyber-trust-line"><ShieldCheck size={15}/> Independent assistance · Clear updates · Customer-first support</div>
+          <div className="cyber-trust-line"><ShieldCheck size={15}/> Independent service desk · Clear updates · Customer-first support</div>
         </div>
         <div className="cyber-hero-visual" aria-label="Animated cyber shield emblem">
           <div className="cyber-orbit cyber-orbit-a"/><div className="cyber-orbit cyber-orbit-b"/>
@@ -454,7 +454,7 @@ function HomePage() {
           <span className="cyber-float-tag"><Activity size={13}/> DIGITAL SERVICE NETWORK</span>
           <span className="cyber-float-code">01 / 06 &nbsp; · &nbsp; VERIFIED WORKFLOW</span>
         </div>
-        <div className="cyber-hero-bottom"><span>01 — LOCAL SERVICE DESK</span><span>ASSISTANCE · DOCUMENTATION · TRACKING</span></div>
+        <div className="cyber-hero-bottom"><span>YOUR LOCAL DIGITAL SERVICE DESK</span><span>ASSISTANCE · DOCUMENTS · APPLICATION TRACKING</span></div>
       </section>
 
       <section className="customer-shortcuts" aria-label="Quick customer actions">
@@ -605,7 +605,7 @@ function DepartmentServiceExplorer() {
         <div>
           <span className="cyber-eyebrow">BABA'S CYBER CAFE · SERVICE DIRECTORY</span>
           <h2>{selected ? <><>{selected.name}</> <em>Services</em></> : <>Explore our <em>departments.</em></>}</h2>
-          <p>{selected ? selected.description : "Choose a department to discover the services and assistance available."}</p>
+          <p>{selected ? selected.description : "Choose a department to browse available services. Search by service name or keyword to find the right assistance."}</p>
         </div>
         {selected && <button className="neon-back-button" type="button" onClick={() => setSelectedDepartment("")}><ArrowLeft size={16}/> Back to Departments</button>}
       </div>
@@ -625,7 +625,7 @@ function DepartmentServiceExplorer() {
                 <span className="neon-icon-badge"><FileCheck2 size={22}/></span>
                 <strong>{service.name}</strong>
                 <small>{categoryLabel(service.category_slug, categoryList)}</small>
-                <span className="service-document-preview">Documents: {documents.slice(0, 2).join(" · ")}</span>
+                <span className="service-document-preview">Open service details for document guidance</span>
                 <span className="neon-card-arrow"><ArrowUpRight size={16}/></span>
               </button>
             );
@@ -639,7 +639,7 @@ function DepartmentServiceExplorer() {
             <button className={`neon-directory-card neon-tone-${index % 6}`} type="button" key={department.slug} onClick={() => setSelectedDepartment(department.slug)}>
               <span className="neon-icon-badge"><CategoryIcon slug={department.slug}/></span>
               <strong>{department.name}</strong>
-              <small>View all services</small>
+              <small>{serviceList.filter((service) => service.category_slug === department.slug && service.is_active !== false).length} services listed · View department</small>
               <span className="neon-card-arrow"><ArrowUpRight size={16}/></span>
             </button>
           ))}
