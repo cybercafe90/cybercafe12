@@ -13,7 +13,7 @@ type AiBinding = {
 type Env = { AI?: AiBinding };
 type Context = { request: Request; env: Env };
 
-const MODEL = "@cf/zai-org/glm-4.7-flash";
+const MODEL = "@cf/meta/llama-3.1-8b-instruct";
 const MAX_MESSAGE_LENGTH = 500;
 const rateWindows = new Map<string, { startedAt: number; count: number }>();
 
