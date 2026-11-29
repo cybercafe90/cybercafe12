@@ -196,6 +196,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 15px; }
 .field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #44443d; font-size: 10px; }
 .field > span { font-size: 10px; font-weight: 600; }
+.required-marker { color:#b42318; font-weight:900; }
+.required-note { margin:0 0 12px; color:#66645b; font-size:11px; line-height:1.5; }
+.sr-only { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
+.portal-theme .required-marker { color:#ff9b9b; }
+.portal-theme .required-note { color:#b7c4d8; }
 .field i { color: #9f5347; font-style: normal; }
 .field input, .field select, .field textarea { width: 100%; min-width: 0; min-height: 42px; padding: 10px 11px; border: 1px solid #dddbd2; border-radius: 1px; color: var(--ink); background: #fffefa; font-size: 11px; }
 .field textarea { min-height: auto; resize: vertical; line-height: 1.6; }
