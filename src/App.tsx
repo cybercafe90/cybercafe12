@@ -1376,6 +1376,7 @@ function TrackPage() {
       <div className="track-layout">
         <form className="track-form" onSubmit={submit}>
           <span className="eyebrow">VERIFY YOUR REQUEST</span>
+          <p className="required-note">Fields marked <span className="required-marker" aria-hidden="true">*</span> are required.</p>
           <label className="field">
             <span>Tracking ID <span className="required-marker" aria-hidden="true">*</span><span className="sr-only"> required</span></span>
             <input
