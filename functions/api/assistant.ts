@@ -110,8 +110,10 @@ function safeRequirementsReply(value: string): string {
 }
 
 function containsUnverifiedDocumentClaim(value: string): boolean {
-  return /\b(aadhaar|aadhar|pan card|voter id|ration card|passport|proof of residence|identity card|utility bill|electricity bill|bank statement|school certificate|photograph|birth certificate)\b/i.test(value) ||
+  const document = /\b(aadhaar|aadhar|pan card|voter id|ration card|passport|proof of residence|identity card|utility bill|electricity bill|bank statement|school certificate|photograph|birth certificate)\b/i.test(value) ||
     /شناختی کارڈ|رہائش کا ثبوت|آدھار|پین کارڈ|आधार कार्ड|पहचान पत्र|निवास प्रमाण/.test(value);
+  const requirement = /\b(need|needs|required|must|submit|upload|bring|provide|attach|include|have to|should carry)\b|ضرورت ہوگی|ضروری ہے|چاہیے|جمع کرائیں|لازم ہے|आवश्यक है|जरूरी है|चाहिए|जमा करें|लाना होगा/i.test(value);
+  return document && requirement;
 }
 
 function withinRateLimit(key: string): boolean {
