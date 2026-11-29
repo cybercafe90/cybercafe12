@@ -450,7 +450,7 @@ export default function CustomerChatAssistant() {
             />
             <button type="submit" disabled={!input.trim()} aria-label="Send message"><Send size={17}/></button>
           </form>
-          <div className="customer-chat-footnote"><FileText size={11}/> Website guidance only · Not monitored live · AI assistance · Chat is not saved</div>
+          <div className="customer-chat-footnote"><FileText size={11}/> AI-powered service guidance · Free daily usage allowance · Chat is not saved</div>
         </section>
       )}
       <button className={open ? "customer-chat-launcher is-open" : "customer-chat-launcher"} type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-label={open ? "Close customer assistant" : "Open customer assistant"}>
