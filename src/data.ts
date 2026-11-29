@@ -17,6 +17,10 @@ export type ServiceRecord = {
   application_method: string;
   official_url: string | null;
   official_url_verified: boolean;
+  required_documents_verified?: boolean;
+  eligibility_verified?: boolean;
+  application_method_verified?: boolean;
+  guidance_last_verified_at?: string | null;
   is_active: boolean;
   is_featured: boolean;
   created_at: string;
