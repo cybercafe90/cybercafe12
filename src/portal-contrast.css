@@ -165,3 +165,29 @@
   .site-shell:not(:has(.cyber-home)) { --portal-muted: #e0e8f3; --portal-subtle: #d2deec; }
   .site-shell:not(:has(.cyber-home)) :is(input,select,textarea) { border-width: 2px; }
 }
+
+
+/* High-contrast treatment for social previews, contact, legal and owner modals. */
+.site-shell :is(.social-preview-head,.social-preview-card,.social-preview-note,.contact-grid,.contact-card,.location-note,.legal-copy,.page-intro) {
+  color:#edf5ff;
+}
+.site-shell :is(.social-preview-head,.social-preview-card,.contact-card,.location-note) :is(h1,h2,h3,p,small,b,strong,a) {
+  color:#e8f2ff;
+}
+.site-shell :is(.social-preview-head a,.google-directions-link,.contact-card strong,.location-note .text-link) {
+  color:#00eaff;
+}
+.site-shell .legal-copy :is(h2,p,li) { color:#d6e3f4; }
+.site-shell .legal-copy a {
+  color:#00eaff;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.site-shell .admin-modal :is(label,.field span,.consent-check span) { color:#e7f0ff; }
+.site-shell .admin-modal .consent-check { color:#e7f0ff; }
+.site-shell .admin-modal .modal-head h2 { color:#f8fbff; }
+.site-shell .admin-modal :is(input,textarea,select) {
+  color:#f8fbff;
+  background-color:#091426;
+  border-color:rgba(0,245,255,.42);
+}
