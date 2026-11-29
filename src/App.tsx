@@ -994,13 +994,18 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
           <p>{remoteLoadError || "A basic service directory is shown while the live catalogue is checked. Service availability and current requirements must be confirmed before applying."}</p>
         </div>
       )}
-      <div className="catalog-meta">
+      <div className="catalog-meta" aria-live="polite">
         <span>
           {resultCount} {resultCount === 1 ? "service" : "services"}{" "}
           {useBasicDirectory ? "in the basic directory" : "in the live catalogue"}
         </span>
         <span>Assistance only · Department rules apply</span>
       </div>
+      {remoteLoadError && (
+        <div className="catalog-load-warning" role="status">
+          {remoteLoadError}
+        </div>
+      )}
       {visible.length ? (
         <div className="service-grid">
           {visible.map((service) => (
