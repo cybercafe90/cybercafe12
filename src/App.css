@@ -147,6 +147,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .select-wrap select { width: 100%; padding: 0 16px 0 0; appearance: none; border: 0; outline: 0; color: #44443d; background: transparent; font-size: 10px; }
 .select-wrap > svg { position: absolute; right: 10px; bottom: 11px; color: #858479; pointer-events: none; }
 .catalog-meta { display: flex; justify-content: space-between; gap: 15px; padding: 16px 1px; color: #75746b; font-size: 9px; }
+.contact-enquiry-cta { display:flex; align-items:center; justify-content:space-between; gap:18px; margin:22px 0; padding:20px; border:1px solid var(--line); background:var(--white); }
+.contact-enquiry-cta strong { display:block; color:var(--ink); font-size:14px; }
+.contact-enquiry-cta p { margin:5px 0 0; color:#56564e; font-size:11px; line-height:1.6; }
+@media(max-width:600px){.contact-enquiry-cta{align-items:stretch;flex-direction:column}.contact-enquiry-cta .button{width:100%}}
 .catalog-data-notice { margin: 14px 0 0; padding: 14px 16px; border: 1px solid #b38b46; border-left-width: 4px; background: #f3eddf; color: #25251f; }
 .catalog-data-notice strong { display: block; margin-bottom: 4px; color: #171713; font-size: 12px; }
 .catalog-data-notice p { margin: 0; color: #45443d; font-size: 11px; line-height: 1.65; }
