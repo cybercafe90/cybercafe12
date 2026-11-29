@@ -62,14 +62,15 @@ export default function GrievancePage() {
             </div>
           ) : (
             <form className="grievance-form" onSubmit={submit}>
-              <label className="field"><span>Full name</span><input required minLength={2} maxLength={120} value={form.fullName} onChange={e=>setForm({...form,fullName:e.target.value})}/></label>
+              <p className="required-note">Fields marked <span className="required-marker" aria-hidden="true">*</span> are required.</p>
+              <label className="field"><span>Full name <span className="required-marker" aria-hidden="true">*</span></span><input required minLength={2} maxLength={120} value={form.fullName} onChange={e=>setForm({...form,fullName:e.target.value})}/></label>
               <div className="grievance-form-grid">
-                <label className="field"><span>Mobile number</span><input required type="tel" minLength={8} maxLength={18} value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})} placeholder="+91…"/></label>
-                <label className="field"><span>Email address</span><input required type="email" maxLength={254} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
+                <label className="field"><span>Mobile number <span className="required-marker" aria-hidden="true">*</span></span><input required type="tel" minLength={8} maxLength={18} value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})} placeholder="+91…"/></label>
+                <label className="field"><span>Email address <span className="required-marker" aria-hidden="true">*</span></span><input required type="email" maxLength={254} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
               </div>
-              <label className="field"><span>Subject</span><input required minLength={4} maxLength={160} value={form.subject} onChange={e=>setForm({...form,subject:e.target.value})} placeholder="Briefly describe your concern"/></label>
-              <label className="field"><span>Details of grievance</span><textarea required minLength={20} maxLength={4000} rows={6} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Include dates, service reference (if any), and what resolution you are seeking."/></label>
-              <label className="grievance-consent"><input type="checkbox" required checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})}/><span>I confirm these details are accurate and consent to their use for reviewing and responding to this grievance.</span></label>
+              <label className="field"><span>Subject <span className="required-marker" aria-hidden="true">*</span></span><input required minLength={4} maxLength={160} value={form.subject} onChange={e=>setForm({...form,subject:e.target.value})} placeholder="Briefly describe your concern"/></label>
+              <label className="field"><span>Details of grievance <span className="required-marker" aria-hidden="true">*</span></span><textarea required minLength={20} maxLength={4000} rows={6} value={form.description} onChange={e=>setForm({...form,description:e.target.value})} placeholder="Include dates, service reference (if any), and what resolution you are seeking."/></label>
+              <label className="grievance-consent"><input type="checkbox" required checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})}/><span>I confirm these details are accurate and consent to their use for reviewing and responding to this grievance. <span className="required-marker" aria-hidden="true">*</span></span></label>
               <button className="button button-dark" disabled={busy || !isSupabaseConfigured}>{busy ? "Submitting…" : "Submit grievance"}</button>
             </form>
           )}
@@ -77,8 +78,9 @@ export default function GrievancePage() {
       ) : (
         <section className="grievance-panel">
           <form className="grievance-form" onSubmit={track}>
-            <label className="field"><span>Grievance reference number</span><input required value={referenceId} onChange={e=>setReferenceId(e.target.value.toUpperCase())} placeholder="GRV-XXXXXXXXXX" maxLength={14}/></label>
-            <label className="field"><span>Registered mobile number</span><input required type="tel" value={trackMobile} onChange={e=>setTrackMobile(e.target.value)} placeholder="+91…"/></label>
+            <p className="required-note">Fields marked <span className="required-marker" aria-hidden="true">*</span> are required.</p>
+            <label className="field"><span>Grievance reference number <span className="required-marker" aria-hidden="true">*</span></span><input required value={referenceId} onChange={e=>setReferenceId(e.target.value.toUpperCase())} placeholder="GRV-XXXXXXXXXX" maxLength={14}/></label>
+            <label className="field"><span>Registered mobile number <span className="required-marker" aria-hidden="true">*</span></span><input required type="tel" value={trackMobile} onChange={e=>setTrackMobile(e.target.value)} placeholder="+91…"/></label>
             <button className="button button-dark" disabled={busy || !isSupabaseConfigured}><Search size={15}/>{busy ? "Checking…" : "Track grievance"}</button>
           </form>
           {tracked && (

@@ -1376,8 +1376,9 @@ function TrackPage() {
       <div className="track-layout">
         <form className="track-form" onSubmit={submit}>
           <span className="eyebrow">VERIFY YOUR REQUEST</span>
+          <p className="required-note">Fields marked <span className="required-marker" aria-hidden="true">*</span> are required.</p>
           <label className="field">
-            <span>Tracking ID</span>
+            <span>Tracking ID <span className="required-marker" aria-hidden="true">*</span><span className="sr-only"> required</span></span>
             <input
               value={trackingId}
               onChange={(event) =>
@@ -1391,7 +1392,7 @@ function TrackPage() {
             />
           </label>
           <label className="field">
-            <span>Registered mobile number</span>
+            <span>Registered mobile number <span className="required-marker" aria-hidden="true">*</span><span className="sr-only"> required</span></span>
             <input
               type="tel"
               value={mobile}
@@ -3986,26 +3987,62 @@ function RoutedApp() {
       "/grievance/admin": "Grievance Management | BABA'S CYBER CAFE",
       "/feedback": "Customer Feedback | BABA'S CYBER CAFE",
     };
-    document.title = category
+    const descriptions: Record<string, string> = {
+      "/": "Independent digital application, certificate, document, RTO and insurance assistance in Srinagar, Jammu & Kashmir. Explore services and get clear next steps.",
+      "/about": "Learn about BABA'S CYBER CAFE, an independent digital service assistance centre serving customers in Srinagar, Jammu & Kashmir.",
+      "/faq": "Find answers about service assistance, documents, application tracking, payments, printing and customer support at BABA'S CYBER CAFE.",
+      "/services": "Browse 55 digital and public-service assistance listings across Revenue, SMC, RTO, Labour, Handloom, Central services and more.",
+      "/instant-services": "Explore online instant digital services, review the service details and charges, and follow the secure order and delivery steps.",
+      "/apply": "Send BABA'S CYBER CAFE a service enquiry. Share your contact details and the assistance you need to receive guidance on next steps.",
+      "/track": "Securely check your BABA'S CYBER CAFE application progress using your tracking reference and registered mobile number.",
+      "/dashboard": "Access customer tools to review your service requests, application progress and available account actions.",
+      "/contact": "Contact BABA'S CYBER CAFE in Srinagar by phone, WhatsApp or email for independent digital application and document assistance.",
+      "/privacy": "Read how BABA'S CYBER CAFE handles customer information, service enquiries, application details, data security and privacy requests.",
+      "/terms": "Review the terms for using BABA'S CYBER CAFE independent digital service assistance, website features and customer support.",
+      "/payment-portal": "Open the secure payment portal for an existing BABA'S CYBER CAFE service request. Verify your reference before paying.",
+      "/admin": "Restricted owner workspace for BABA'S CYBER CAFE operations.",
+      "/admin/login": "Secure owner sign-in for the BABA'S CYBER CAFE management portal.",
+      "/grievance": "Submit a customer grievance or securely track an existing grievance reference with BABA'S CYBER CAFE.",
+      "/grievance/admin": "Restricted grievance management workspace for authorised BABA'S CYBER CAFE staff.",
+      "/feedback": "Share feedback about your experience with BABA'S CYBER CAFE customer service and digital assistance.",
+      "/insurance": "Request a motor insurance quotation enquiry for private, two-wheeler or commercial vehicles. Premiums are confirmed by authorised partners.",
+      "/challan": "Check traffic challan information through the official Parivahan e-Challan portal or request independent assistance.",
+      "/print": "Prepare a document printing request with file upload, page and copy details, print options and order tracking.",
+      "/pay": "Look up payment details for an existing application reference and continue through the secure payment provider.",
+    };
+    const pageTitle = category
       ? `${category.name} Assistance | BABA'S CYBER CAFE`
       : (titles[path] ?? "BABA'S CYBER CAFE | Srinagar");
-    const robots = document.querySelector<HTMLMetaElement>(
-      'meta[name="robots"]',
-    );
-    if (robots)
-      robots.content = privateRoute ? "noindex,nofollow" : "index,follow";
-    const canonical = document.querySelector<HTMLLinkElement>(
-      'link[rel="canonical"]',
-    );
-    if (canonical)
-      canonical.href = `https://babacybercafe.in${path === "/" ? "/" : path}`;
-    const description = document.querySelector<HTMLMetaElement>(
-      'meta[name="description"]',
-    );
-    if (description)
-      description.content = privateRoute
-        ? "Secure application services for BABA'S CYBER CAFE customers."
-        : "Independent digital application and document assistance from BABA'S CYBER CAFE in Srinagar, Jammu & Kashmir.";
+    const pageDescription = category
+      ? `Find ${category.name.toLowerCase()} services and independent application assistance in Srinagar, Jammu & Kashmir. Review service guidance and official links before applying.`
+      : (descriptions[path] ?? "Independent digital application, document and public-service assistance from BABA'S CYBER CAFE in Srinagar, Jammu & Kashmir.");
+    document.title = pageTitle;
+
+    const upsertMeta = (selector: string, attribute: "name" | "property", key: string, value: string) => {
+      let element = document.head.querySelector<HTMLMetaElement>(selector);
+      if (!element) {
+        element = document.createElement("meta");
+        element.setAttribute(attribute, key);
+        document.head.appendChild(element);
+      }
+      element.content = value;
+    };
+    upsertMeta('meta[name="description"]', "name", "description", pageDescription);
+    upsertMeta('meta[name="robots"]', "name", "robots", privateRoute ? "noindex,nofollow" : "index,follow,max-image-preview:large");
+
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = `https://babacybercafe.in${path === "/" ? "/" : path}`;
+
+    upsertMeta('meta[property="og:title"]', "property", "og:title", pageTitle);
+    upsertMeta('meta[property="og:description"]', "property", "og:description", pageDescription);
+    upsertMeta('meta[property="og:url"]', "property", "og:url", canonical.href);
+    upsertMeta('meta[name="twitter:title"]', "name", "twitter:title", pageTitle);
+    upsertMeta('meta[name="twitter:description"]', "name", "twitter:description", pageDescription);
   }, [location.pathname]);
   useEffect(() => {
     if (!supabase) return;
