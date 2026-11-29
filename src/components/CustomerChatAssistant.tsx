@@ -42,7 +42,14 @@ const SENSITIVE_PATTERNS = [
 ];
 
 function isSensitive(text: string) {
-  return /^\s*\d{4,18}\s*$/.test(text) || SENSITIVE_PATTERNS.some((pattern) => pattern.test(text));
+  return (
+    /^\s*\d{4,18}\s*$/.test(text) ||
+    /\b(?:aadhaar|aadhar)\b.{0,24}\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/i.test(text) ||
+    /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/.test(text) ||
+    /\b[A-Z]{5}\d{4}[A-Z]\b/i.test(text) ||
+    /\b(?:bank account|account number|ifsc|cvv|card number|net banking)\b/i.test(text) ||
+    SENSITIVE_PATTERNS.some((pattern) => pattern.test(text))
+  );
 }
 
 function isRomanUrdu(text: string) {
