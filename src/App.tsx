@@ -1238,7 +1238,7 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
   if (!category || !categorySlug) return null;
   const fallback = seedServices.filter((item) => item.category_slug === categorySlug);
   const guidanceReady = loaded?.slug === categorySlug && loaded.schemaReady;
-  const services = guidanceReady ? loaded.items : fallback;
+  const services = guidanceReady && loaded ? loaded.items : fallback;
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
       <div className="service-guidance-heading">
