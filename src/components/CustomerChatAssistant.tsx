@@ -265,12 +265,17 @@ export default function CustomerChatAssistant() {
       text: "Hello! I’m the BABA'S CYBER CAFE service assistant for Srinagar, J&K. I can help with services, document checklists and application tracking. Please do not share OTPs, passwords, PINs or bank details here.",
     },
   ]);
-  const [romanUrdu, setRomanUrdu] = useState(false);
+  const [chatLanguage, setChatLanguage] = useState<"en" | "ur" | "roman">("en");
   const [nextId, setNextId] = useState(2);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   function resetChat() {
-    setMessages([{ id: 1, role: "assistant", text: "Hello! I’m the BABA'S CYBER CAFE digital assistant for Srinagar, J&K. Ask about services, documents, tracking, payments or grievances. Never share OTPs, passwords, PINs or bank details here." }]);
+    const welcome = chatLanguage === "ur"
+      ? "السلام علیکم! میں BABA'S CYBER CAFE کا ڈیجیٹل معاون ہوں۔ خدمات، دستاویزات، درخواست کے اسٹیٹس یا شکایات کے بارے میں پوچھیں۔ اپنا OTP، پاس ورڈ، PIN یا بینک کی تفصیلات ہرگز شیئر نہ کریں۔"
+      : chatLanguage === "roman"
+        ? "Assalamualaikum! Main BABA'S CYBER CAFE ka digital assistant hoon. Services, documents, application status ya complaints ke baare mein poochhein. OTP, password, PIN ya bank details share na karein."
+        : "Hello! I’m the BABA'S CYBER CAFE digital assistant for Srinagar, J&K. Ask about services, documents, tracking, payments or grievances. Never share OTPs, passwords, PINs or bank details here.";
+    setMessages([{ id: 1, role: "assistant", text: welcome }]);
     setNextId(2);
     setInput("");
   }
@@ -285,13 +290,12 @@ export default function CustomerChatAssistant() {
   function sendMessage(raw: string) {
     const value = raw.trim();
     if (!value) return;
-    const language = isRomanUrdu(value) || romanUrdu;
-    setRomanUrdu(language);
+    const language = chatLanguage === "roman" || (chatLanguage === "en" && isRomanUrdu(value));
     const sensitive = isSensitive(value);
     const customerMessage: ChatMessage | null = sensitive
       ? null
       : { id: nextId, role: "customer", text: value };
-    const reply = isUrduScript(value) ? buildUrduReply(value) : (buildAdvancedReply(value, language) ?? buildReply(value, language));
+    const reply = isUrduScript(value) || chatLanguage === "ur" ? buildUrduReply(value) : (buildAdvancedReply(value, language) ?? buildReply(value, language));
     setMessages((current) => [
       ...current,
       ...(customerMessage ? [customerMessage] : []),
@@ -317,12 +321,12 @@ export default function CustomerChatAssistant() {
               <span><i/> SERVICE ASSISTANT · SRINAGAR</span>
             </div>
             <div className="customer-chat-tools">
-              <button type="button" onClick={() => setRomanUrdu((value) => !value)} aria-label="Switch language" title="Switch English / Roman Urdu"><Globe2 size={15}/><span>{romanUrdu ? "اردو / EN" : "EN / اردو"}</span></button>
+              <button type="button" onClick={() => setChatLanguage((value) => value === "en" ? "ur" : value === "ur" ? "roman" : "en")} aria-label="Change assistant language" title="Switch English, Urdu and Roman Urdu"><Globe2 size={15}/><span>{chatLanguage === "en" ? "اردو" : chatLanguage === "ur" ? "Roman" : "English"}</span></button>
               <button type="button" onClick={resetChat} aria-label="Start a new chat" title="New chat"><RotateCcw size={15}/></button>
               <button className="customer-chat-close" type="button" onClick={() => setOpen(false)} aria-label="Close assistant"><X size={19}/></button>
             </div>
           </header>
-          <div className="customer-chat-security"><ShieldAlert size={14}/><span>Never share OTPs, passwords, PINs or bank details in chat.</span></div>
+          <div className="customer-chat-security"><ShieldAlert size={14}/><span>{chatLanguage === "ur" ? "چیٹ میں OTP، پاس ورڈ، PIN یا بینک کی تفصیلات شیئر نہ کریں۔" : chatLanguage === "roman" ? "Chat mein OTP, password, PIN ya bank details share na karein." : "Never share OTPs, passwords, PINs or bank details in chat."}</span></div>
           <div className="customer-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
             {messages.map((message) => (
               <article className={message.role === "assistant" ? "customer-chat-message assistant" : "customer-chat-message customer"} key={message.id}>
@@ -351,8 +355,8 @@ export default function CustomerChatAssistant() {
               ref={inputRef}
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="Ask about a service or documents…"
-              aria-label="Ask about BABA'S CYBER CAFE services"
+              placeholder={chatLanguage === "ur" ? "سروس یا دستاویزات کے بارے میں پوچھیں…" : chatLanguage === "roman" ? "Service ya documents ke baare mein poochhein…" : "Ask about a service or documents…"}
+              aria-label={chatLanguage === "ur" ? "سروسز کے بارے میں سوال کریں" : "Ask about BABA'S CYBER CAFE services"}
               maxLength={500}
               autoComplete="off"
             />
