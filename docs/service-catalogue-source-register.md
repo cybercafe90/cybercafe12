@@ -41,3 +41,8 @@ Do not copy documents from a related service into these records. Obtain the exac
 5. Do not collect Aadhaar OTPs, passwords, UPI PINs or banking credentials.
 6. Recheck links and document rules before each material catalogue update. Record the source and review date in this file.
 7. Government fees, third-party provider fees and BABA'S CYBER CAFE assistance charges must remain separate.
+
+
+## Publication controls added in the release branch
+
+The migration adds separate verification flags for document checklists, eligibility and application steps. It first clears legacy checklist content and old source flags for active records, then repopulates only the explicitly reviewed services above. The customer UI renders each guidance field only when its corresponding verification flag is true. A verified department portal link alone does not cause a checklist to be treated as verified. This is a fail-closed rule: unverified or legacy text is not displayed as an official requirement.
