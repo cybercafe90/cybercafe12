@@ -1377,7 +1377,7 @@ function TrackPage() {
         <form className="track-form" onSubmit={submit}>
           <span className="eyebrow">VERIFY YOUR REQUEST</span>
           <label className="field">
-            <span>Tracking ID</span>
+            <span>Tracking ID <span className="required-marker" aria-hidden="true">*</span><span className="sr-only"> required</span></span>
             <input
               value={trackingId}
               onChange={(event) =>
@@ -1391,7 +1391,7 @@ function TrackPage() {
             />
           </label>
           <label className="field">
-            <span>Registered mobile number</span>
+            <span>Registered mobile number <span className="required-marker" aria-hidden="true">*</span><span className="sr-only"> required</span></span>
             <input
               type="tel"
               value={mobile}
