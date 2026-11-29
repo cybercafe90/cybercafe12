@@ -1193,13 +1193,9 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
       .eq("is_active", true)
       .order("name", { ascending: true })
       .then(({ data, error }) => {
-        if (current && !error && data) {
-          setLoaded({ slug: categorySlug, items: data as ServiceRecord[] });
-        }
+        if (current && !error && data) setLoaded({ slug: categorySlug, items: data as ServiceRecord[] });
       });
-    return () => {
-      current = false;
-    };
+    return () => { current = false; };
   }, [categorySlug]);
 
   if (!category || !categorySlug) return null;
@@ -1210,27 +1206,31 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
       <div className="service-guidance-heading">
         <span className="cyber-eyebrow">BEFORE YOU APPLY</span>
         <h2>Documents &amp; application guidance <em>درکار کاغذات</em></h2>
-        <p>We publish a checklist only when it is supported by an official source. Applicant-specific rules and current portal instructions always take priority. BABA'S CYBER CAFE provides independent assistance and does not decide eligibility or approvals.</p>
+        <p>We publish a checklist only when it is supported by an official service source. Applicant-specific rules and current portal instructions always take priority. BABA'S CYBER CAFE provides independent assistance and does not decide eligibility or approvals.</p>
       </div>
       <div className="service-guidance-list">
         {services.map((service) => {
           const docs = Array.isArray(service.required_documents) ? service.required_documents : [];
           const hasVerifiedSource = service.official_url_verified === true && Boolean(service.official_url);
+          const docsVerified = service.required_documents_verified === true && docs.length > 0;
+          const eligibilityVerified = service.eligibility_verified === true && Boolean(service.eligibility?.trim());
+          const methodVerified = service.application_method_verified === true && Boolean(service.application_method?.trim());
           const message = `Hi, I need help with ${service.name}. Please confirm the current official checklist and application steps for my case.`;
           return <details className="service-guidance-item" key={service.id}>
             <summary>{service.name}<ChevronDown size={17}/></summary>
             <div className={hasVerifiedSource ? "service-checklist-status is-verified" : "service-checklist-status is-preliminary"} role="status">
-              {hasVerifiedSource ? "Official source link verified" : "Official checklist not yet verified"}
+              {hasVerifiedSource ? "Official source link verified" : "Official source link not yet verified"}
             </div>
-            {service.eligibility?.trim() && <div className="service-guidance-field"><b>Eligibility</b><p>{service.eligibility}</p></div>}
-            {service.application_method?.trim() && <div className="service-guidance-field"><b>How to apply</b><p>{service.application_method}</p></div>}
+            {eligibilityVerified && <div className="service-guidance-field"><b>Eligibility</b><p>{service.eligibility}</p></div>}
+            {methodVerified && <div className="service-guidance-field"><b>How to apply</b><p>{service.application_method}</p></div>}
             <div className="service-guidance-field">
               <b>Documents / preparation</b>
-              {docs.length > 0
-                ? <ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul>
-                : <p className="service-checklist-disclaimer">No service-specific document checklist is published here yet. We will confirm the current requirements for your exact applicant type and case with the responsible authority before submission.</p>}
+              {docsVerified
+                ? <><div className="service-checklist-status is-verified" role="status">Checklist verified against official service source</div><ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul></>
+                : <p className="service-checklist-disclaimer">No verified service-specific document checklist is published here yet. We will confirm the current requirements for your exact applicant type and case with the responsible authority before submission.</p>}
             </div>
             {hasVerifiedSource && <a className="service-official-source" href={service.official_url!} target="_blank" rel="noopener noreferrer">Open official government / authority source <ArrowUpRight size={13}/></a>}
+            {service.guidance_last_verified_at && <p className="service-source-note">Guidance reviewed: {new Date(service.guidance_last_verified_at + "T00:00:00").toLocaleDateString("en-IN")}</p>}
             <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Confirm my checklist on WhatsApp</a>
           </details>;
         })}
