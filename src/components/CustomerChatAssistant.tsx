@@ -324,9 +324,11 @@ export default function CustomerChatAssistant() {
     const serviceQuestion = /\b(domicile|income|birth|death|trade licen[cs]e|driving licen[cs]e|learner|rc transfer|jamabandi|girdawari|pan|udyam|msme|abha|labour|handloom|artisan|insurance|documents?|eligibility|certificate|service)\b/i.test(value) || /[\u0600-\u06FF]/.test(value);
     const fallbackReply = serviceQuestion
       ? {
-          text: language
-            ? "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I won't guess or ask you to share identity numbers here. Please open the service catalogue or contact our service desk for a verified checklist."
-            : "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I won't guess or ask you to share identity numbers here. Please open the service catalogue or contact our service desk for a verified checklist.",
+          text: isUrduScript(value)
+            ? "میں آپ کو درست سروس تک رہنمائی دے سکتا ہوں، لیکن سرکاری دستاویزات اور اہلیت کی فہرست موجودہ سرکاری پورٹل سے تصدیق کرنا ضروری ہے۔ میں اندازے سے معلومات نہیں دوں گا۔ براہِ کرم سروس کیٹلاگ دیکھیں یا ہماری سروس ڈیسک سے رابطہ کریں۔"
+            : language
+              ? "Main aap ko sahi service tak guide kar sakta hoon, lekin official documents aur eligibility ki list current government portal se verify karni hogi. Main andaza nahi lagaunga. Service catalogue dekhein ya service desk se rabta karein."
+              : "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I will not guess. Please open the service catalogue or contact our service desk for a verified checklist.",
           links: getSafeLinks(value),
         }
       : scriptedReply;
@@ -337,7 +339,11 @@ export default function CustomerChatAssistant() {
         {
           id: nextId + 1,
           role: "assistant",
-          text: fallbackReply.text,
+          text: isUrduScript(value)
+            ? "اپنی حفاظت کے لیے آدھار، پین، او ٹی پی، پاس ورڈ، پن یا بینک کی تفصیلات چیٹ میں شیئر نہ کریں۔ اگر کسی دستاویز کی ضرورت ہو تو صرف محفوظ درخواست فارم استعمال کریں۔"
+            : language
+              ? "Apni hifazat ke liye Aadhaar, PAN, OTP, password, PIN ya bank details chat mein share na karein. Zaroori documents sirf secure application form se upload karein."
+              : "For your safety, do not share Aadhaar, PAN, OTPs, passwords, PINs or bank details in chat. Upload documents only through the secure application form when requested.",
         },
       ]);
       setNextId((current) => current + 2);
