@@ -807,6 +807,8 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
   const [page, setPage] = useState(1);
   const [remoteServices, setRemoteServices] = useState<ServiceRecord[]>([]);
   const [remoteCount, setRemoteCount] = useState(0);
+  const [remoteLoadState, setRemoteLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [remoteLoadError, setRemoteLoadError] = useState("");
   const [catalogVersion, setCatalogVersion] = useState(0);
   const pageSize = 12;
 
@@ -835,14 +837,34 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
       request = request
         .order("is_featured", { ascending: false })
         .order("name", { ascending: true });
-    void request
-      .range((page - 1) * pageSize, page * pageSize - 1)
-      .then(({ data, count }) => {
-        if (current) {
-          setRemoteServices((data ?? []) as ServiceRecord[]);
-          setRemoteCount(count ?? 0);
+    void (async () => {
+      try {
+        const { data, count, error } = await request.range(
+          (page - 1) * pageSize,
+          page * pageSize - 1,
+        );
+        if (!current) return;
+        if (error) {
+          console.error("Live service catalogue request failed:", error);
+          setRemoteServices([]);
+          setRemoteCount(0);
+          setRemoteLoadError("The live catalogue could not be reached. Showing the basic service directory instead.");
+          setRemoteLoadState("error");
+          return;
         }
-      });
+        setRemoteServices((data ?? []) as ServiceRecord[]);
+        setRemoteCount(count ?? data?.length ?? 0);
+        setRemoteLoadError("");
+        setRemoteLoadState("ready");
+      } catch (error) {
+        if (!current) return;
+        console.error("Live service catalogue request failed:", error);
+        setRemoteServices([]);
+        setRemoteCount(0);
+        setRemoteLoadError("The live catalogue could not be reached. Showing the basic service directory instead.");
+        setRemoteLoadState("error");
+      }
+    })();
     return () => {
       current = false;
     };
@@ -871,10 +893,11 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
             a.name.localeCompare(b.name),
     );
   }, [category, department, search, sort]);
-  const visible = supabase
-    ? remoteServices
-    : filtered.slice((page - 1) * pageSize, page * pageSize);
-  const resultCount = supabase ? remoteCount : filtered.length;
+  const useBasicDirectory = !supabase || remoteLoadState !== "ready" || remoteCount === 0;
+  const visible = useBasicDirectory
+    ? filtered.slice((page - 1) * pageSize, page * pageSize)
+    : remoteServices;
+  const resultCount = useBasicDirectory ? filtered.length : remoteCount;
   const totalPages = Math.max(1, Math.ceil(resultCount / pageSize));
   const activeCategory = categoryList.find(
     (item) => item.slug === fixedCategory,
@@ -968,13 +991,18 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
           <ChevronDown size={15} />
         </label>
       </div>
-      <div className="catalog-meta">
+      <div className="catalog-meta" aria-live="polite">
         <span>
           {resultCount} {resultCount === 1 ? "service" : "services"}{" "}
-          {supabase ? "in the live catalogue" : "in the initial catalogue"}
+          {useBasicDirectory ? "in the basic directory" : "in the live catalogue"}
         </span>
         <span>Assistance only · Department rules apply</span>
       </div>
+      {remoteLoadError && (
+        <div className="catalog-load-warning" role="status">
+          {remoteLoadError}
+        </div>
+      )}
       {visible.length ? (
         <div className="service-grid">
           {visible.map((service) => (
