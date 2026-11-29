@@ -1180,11 +1180,8 @@ function printApplicationReceipt(details: {
 }
 
 function ServiceGuidancePanel({ category }: { category?: Category }) {
+  const [loaded, setLoaded] = useState<{ slug: string; items: ServiceRecord[] } | null>(null);
   const categorySlug = category?.slug;
-  const [loadedCatalogue, setLoadedCatalogue] = useState<{
-    slug: string;
-    services: ServiceRecord[];
-  } | null>(null);
 
   useEffect(() => {
     if (!categorySlug || !supabase) return;
@@ -1197,7 +1194,7 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
       .order("name", { ascending: true })
       .then(({ data, error }) => {
         if (current && !error && data) {
-          setLoadedCatalogue({ slug: categorySlug, services: data as ServiceRecord[] });
+          setLoaded({ slug: categorySlug, items: data as ServiceRecord[] });
         }
       });
     return () => {
@@ -1205,13 +1202,9 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
     };
   }, [categorySlug]);
 
-  const services = categorySlug
-    ? loadedCatalogue?.slug === categorySlug
-      ? loadedCatalogue.services
-      : seedServices.filter((item) => item.category_slug === categorySlug)
-    : [];
-
-  if (!category) return null;
+  if (!category || !categorySlug) return null;
+  const fallback = seedServices.filter((item) => item.category_slug === categorySlug);
+  const services = loaded?.slug === categorySlug ? loaded.items : fallback;
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
       <div className="service-guidance-heading">
@@ -1250,6 +1243,7 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
     </section>
   );
 }
+
 function ApplicationPage() {
   const settings = useSiteSettings();
   const [params] = useSearchParams();
