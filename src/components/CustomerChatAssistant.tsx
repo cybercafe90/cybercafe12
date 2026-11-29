@@ -318,9 +318,18 @@ export default function CustomerChatAssistant() {
     const language = isRomanUrdu(value) || romanUrdu;
     setRomanUrdu(language);
     const sensitive = isSensitive(value);
-    const fallbackReply = isUrduScript(value)
+    const scriptedReply = isUrduScript(value)
       ? buildUrduReply(value)
       : (buildAdvancedReply(value, language) ?? buildReply(value, language));
+    const serviceQuestion = /\b(domicile|income|birth|death|trade licen[cs]e|driving licen[cs]e|learner|rc transfer|jamabandi|girdawari|pan|udyam|msme|abha|labour|handloom|artisan|insurance|documents?|eligibility|certificate|service)\b/i.test(value) || /[\u0600-\u06FF]/.test(value);
+    const fallbackReply = serviceQuestion
+      ? {
+          text: language
+            ? "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I won't guess or ask you to share identity numbers here. Please open the service catalogue or contact our service desk for a verified checklist."
+            : "I can guide you to the right service, but the official document list and eligibility must be checked against the current government portal. I won't guess or ask you to share identity numbers here. Please open the service catalogue or contact our service desk for a verified checklist.",
+          links: getSafeLinks(value),
+        }
+      : scriptedReply;
 
     if (sensitive) {
       setMessages((current) => [
