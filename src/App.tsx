@@ -47,7 +47,6 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { getServiceRequirement } from "./serviceRequirements";
 import {
   categories,
   categoryName,
@@ -1182,33 +1181,65 @@ function printApplicationReceipt(details: {
 }
 
 function ServiceGuidancePanel({ category }: { category?: Category }) {
+  const [services, setServices] = useState<ServiceRecord[]>([]);
+  useEffect(() => {
+    if (!category) {
+      setServices([]);
+      return;
+    }
+    const fallback = seedServices.filter((item) => item.category_slug === category.slug);
+    setServices(fallback);
+    if (!supabase) return;
+    let current = true;
+    void supabase
+      .from("services")
+      .select("*")
+      .eq("category_slug", category.slug)
+      .eq("is_active", true)
+      .order("name", { ascending: true })
+      .then(({ data, error }) => {
+        if (current && !error && data) setServices(data as ServiceRecord[]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [category?.slug]);
+
   if (!category) return null;
-  const services = seedServices.filter((item) => item.category_slug === category.slug);
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
-      <div className="service-guidance-heading"><span className="cyber-eyebrow">BEFORE YOU APPLY</span><h2>Document guidance <em>درکار کاغذات</em></h2><p>Check each service's source and verification status before preparing documents. A preliminary list is not an official department checklist; requirements can change by applicant and case.</p></div>
+      <div className="service-guidance-heading">
+        <span className="cyber-eyebrow">BEFORE YOU APPLY</span>
+        <h2>Documents &amp; application guidance <em>درکار کاغذات</em></h2>
+        <p>We publish a checklist only when it is supported by an official source. Applicant-specific rules and current portal instructions always take priority. BABA'S CYBER CAFE provides independent assistance and does not decide eligibility or approvals.</p>
+      </div>
       <div className="service-guidance-list">
         {services.map((service) => {
-          const hasStoredDocuments = service.required_documents?.length > 0;
+          const docs = Array.isArray(service.required_documents) ? service.required_documents : [];
           const hasVerifiedSource = service.official_url_verified === true && Boolean(service.official_url);
-          const docs = hasStoredDocuments ? service.required_documents : getServiceRequirement(service.name).documents;
-          const message = `Hi, I need help with ${service.name}. Please confirm the latest required documents and next steps before I submit anything.`;
+          const message = `Hi, I need help with ${service.name}. Please confirm the current official checklist and application steps for my case.`;
           return <details className="service-guidance-item" key={service.id}>
             <summary>{service.name}<ChevronDown size={17}/></summary>
             <div className={hasVerifiedSource ? "service-checklist-status is-verified" : "service-checklist-status is-preliminary"} role="status">
-              {hasVerifiedSource ? "Source verified by our team" : "Preliminary guidance — confirmation required"}
+              {hasVerifiedSource ? "Official source link verified" : "Official checklist not yet verified"}
             </div>
-            <ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul>
-            {!hasVerifiedSource && <p className="service-checklist-disclaimer">This list is for preparation only. Contact us to confirm the current department or provider checklist. Do not treat it as an official requirement.</p>}
-            {hasVerifiedSource && <a className="service-official-source" href={service.official_url!} target="_blank" rel="noopener noreferrer">Open verified official source <ArrowUpRight size={13}/></a>}
-            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Confirm documents on WhatsApp</a>
+            {service.eligibility?.trim() && <div className="service-guidance-field"><b>Eligibility</b><p>{service.eligibility}</p></div>}
+            {service.application_method?.trim() && <div className="service-guidance-field"><b>How to apply</b><p>{service.application_method}</p></div>}
+            <div className="service-guidance-field">
+              <b>Documents / preparation</b>
+              {docs.length > 0
+                ? <ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul>
+                : <p className="service-checklist-disclaimer">No service-specific document checklist is published here yet. We will confirm the current requirements for your exact applicant type and case with the responsible authority before submission.</p>}
+            </div>
+            {hasVerifiedSource && <a className="service-official-source" href={service.official_url!} target="_blank" rel="noopener noreferrer">Open official government / authority source <ArrowUpRight size={13}/></a>}
+            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Confirm my checklist on WhatsApp</a>
           </details>;
         })}
       </div>
       <div className="service-guidance-faq"><h3>Quick FAQs</h3>
         <details><summary>How long does the process take?<ChevronDown size={16}/></summary><p>Processing time depends on the service and the responsible department or provider. We will explain the current process; no timeline or approval is guaranteed.</p></details>
-        <details><summary>What is the approximate fee?<ChevronDown size={16}/></summary><p>Official fees vary by service and applicant. We do not publish rates on this website. Any applicable official fee will be confirmed before you proceed.</p></details>
-        <details><summary>What should I bring?<ChevronDown size={16}/></summary><p>Bring the original identity document and copies of the items listed for your service. Never share passwords, PINs or OTPs.</p></details>
+        <details><summary>What is the approximate fee?<ChevronDown size={16}/></summary><p>Official fees vary by service and applicant. We will distinguish government or provider charges from our independent assistance charges before you proceed.</p></details>
+        <details><summary>What should I bring?<ChevronDown size={16}/></summary><p>Use the checklist for the exact service and applicant type. Bring originals only when the authority asks for them. Never share passwords, PINs or OTPs with anyone.</p></details>
       </div>
     </section>
   );
