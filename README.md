@@ -97,3 +97,8 @@ Cloudflare Pages is connected to the GitHub repository and deploys the productio
 The website is live, and application/grievance email paths have passed real delivery tests. The insurance quote UI/function, hosted Auth template synchronization, owner/non-owner access tests, mobile route audit and final security sign-off must pass before describing every feature as production-ready.
 
 See [Cloudflare Pages](docs/cloudflare-pages.md), [insurance quotation workflow](docs/insurance-quotation-portal.md), [UPI payment portal](docs/upi-payment-portal.md), and [security checklist](docs/security-checklist.md).
+
+
+### Customer portal rollout gate
+
+Set `VITE_CUSTOMER_PORTAL_ENABLED=true` in Cloudflare Pages only after the `create-application`, `customer-upload-documents`, and `admin-overview` Supabase Edge Functions are deployed and tested, and Supabase Auth customer sign-up settings are enabled. The default is disabled so the feature-branch preview cannot create unlinked production applications or customer uploads.
