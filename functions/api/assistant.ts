@@ -104,7 +104,19 @@ function withinRateLimit(key: string): boolean {
 
 export const onRequestGet = async ({ request, env }: Context): Promise<Response> => {
   if (!allowedOrigin(request.headers.get("Origin"))) return json({ error: "Origin not allowed." }, 403);
-  return json({ status: "ok", aiConfigured: typeof env.AI?.run === "function", model: MODEL });
+  const configured = typeof env.AI?.run === "function";
+  if (new URL(request.url).searchParams.get("test") === "1" && new URL(request.url).hostname.endsWith(".babacybercafe.pages.dev")) {
+    if (!configured) return json({ status: "error", aiConfigured: false }, 503);
+    const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+    if (!withinRateLimit("health:" + ip)) return json({ error: "Rate limit reached." }, 429);
+    try {
+      const result = await env.AI!.run(MODEL, { messages: [{ role: "user", content: "Reply with exactly READY." }], max_tokens: 60, temperature: 0 });
+      return json({ status: "ok", aiConfigured: true, resultKeys: Object.keys(result ?? {}), response: result?.response ?? null, choices: result?.choices ?? null });
+    } catch (error) {
+      return json({ status: "error", aiConfigured: true, testError: error instanceof Error ? error.message.slice(0, 240) : "unknown" }, 503);
+    }
+  }
+  return json({ status: "ok", aiConfigured: configured, model: MODEL });
 };
 
 export const onRequestOptions = async ({ request }: Context): Promise<Response> => {
