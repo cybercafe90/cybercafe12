@@ -2105,3 +2105,12 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
 @media (prefers-reduced-motion: reduce) {
   .cyber-shield-card, .cyber-orbit, .shield-aura { animation: none !important; }
 }
+
+/* Service guidance: keep source status, eligibility and application steps readable. */
+.service-guidance-field{margin:0 0 13px;color:#bdc9da;font-size:13px;line-height:1.7}
+.service-guidance-field>b{display:block;margin:0 0 4px;color:#fff;font-size:12px;letter-spacing:.02em}
+.service-guidance-field>p{margin:0 0 8px;color:#bdc9da}
+.service-guidance-field ul{margin:4px 0 10px;padding:0 0 0 19px;color:#bdc9da;font-size:13px;line-height:1.7}
+.service-guidance-field .service-checklist-disclaimer{margin-top:5px}
+.service-official-source{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;color:#8bdcff;font-size:12px;font-weight:800;text-decoration:none}
+.service-official-source:hover{text-decoration:underline}
