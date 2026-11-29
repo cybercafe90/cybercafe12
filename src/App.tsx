@@ -1180,15 +1180,22 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
   const services = seedServices.filter((item) => item.category_slug === category.slug);
   return (
     <section className="service-guidance-panel" aria-label={`${category.name} document requirements and FAQs`}>
-      <div className="service-guidance-heading"><span className="cyber-eyebrow">BEFORE YOU APPLY</span><h2>Documents Required <em>درکار کاغذات</em></h2><p>Use this as a starting checklist. The responsible department may ask for additional documents.</p></div>
+      <div className="service-guidance-heading"><span className="cyber-eyebrow">BEFORE YOU APPLY</span><h2>Document guidance <em>درکار کاغذات</em></h2><p>Check each service's source and verification status before preparing documents. A preliminary list is not an official department checklist; requirements can change by applicant and case.</p></div>
       <div className="service-guidance-list">
         {services.map((service) => {
-          const docs = service.required_documents?.length ? service.required_documents : getServiceRequirement(service.name).documents;
-          const message = `Hi, I need help with ${service.name}. Please confirm the required documents and next steps.`;
+          const hasStoredDocuments = service.required_documents?.length > 0;
+          const hasVerifiedSource = service.official_url_verified === true && Boolean(service.official_url);
+          const docs = hasStoredDocuments ? service.required_documents : getServiceRequirement(service.name).documents;
+          const message = `Hi, I need help with ${service.name}. Please confirm the latest required documents and next steps before I submit anything.`;
           return <details className="service-guidance-item" key={service.id}>
             <summary>{service.name}<ChevronDown size={17}/></summary>
+            <div className={hasVerifiedSource ? "service-checklist-status is-verified" : "service-checklist-status is-preliminary"} role="status">
+              {hasVerifiedSource ? "Source verified by our team" : "Preliminary guidance — confirmation required"}
+            </div>
             <ul>{docs.map((doc) => <li key={doc}>{doc}</li>)}</ul>
-            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Send documents on WhatsApp</a>
+            {!hasVerifiedSource && <p className="service-checklist-disclaimer">This list is for preparation only. Contact us to confirm the current department or provider checklist. Do not treat it as an official requirement.</p>}
+            {hasVerifiedSource && <a className="service-official-source" href={service.official_url!} target="_blank" rel="noopener noreferrer">Open verified official source <ArrowUpRight size={13}/></a>}
+            <a className="service-doc-whatsapp" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer"><MessageCircle size={15}/> Confirm documents on WhatsApp</a>
           </details>;
         })}
       </div>
