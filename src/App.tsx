@@ -1809,6 +1809,7 @@ type AdminApplication = {
   email: string;
   category_slug: string;
   service_name: string;
+  description: string | null;
   status: ApplicationStatus;
   created_at: string;
 };
@@ -3340,6 +3341,10 @@ function AdminPage() {
                     <X size={18} />
                   </button>
                 </div>
+                <section className="admin-submitted-details" aria-label="Customer submitted service details">
+                  <div><FileText size={15}/><strong>Customer submitted details</strong></div>
+                  <p>{active.description || "No additional service details were provided."}</p>
+                </section>
                 <section className="admin-customer-documents" aria-label="Application documents">
                   <div className="admin-customer-documents-head">
                     <strong>Application documents</strong>
