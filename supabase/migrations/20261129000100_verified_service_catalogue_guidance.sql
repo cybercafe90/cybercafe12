@@ -90,7 +90,7 @@ set
   ],
   eligibility = 'The applicant must choose an available ABDM-supported creation and verification route and provide their own consent. Do not create an account using another person’s Aadhaar or mobile without their informed participation.',
   application_method = 'Use an official ABDM-supported ABHA creation channel. The linked NHA brochure describes the Aadhaar-based route and alternatives through supported apps or ABDM-registered health facilities. The applicant must review and provide their own consent.',
-  official_url = 'https://abdm.gov.in/strapicms/uploads/ABHA_Brochure_Piano_final_b972459053.pdf',
+  official_url = 'https://abdm.gov.in/strapicms/uploads/ABHA_POCKET_SIZE_final_62e3dbc0fc.pdf',
   official_url_verified = true,
   updated_at = now()
 where category_slug = 'central' and name = 'ABHA Assistance';
