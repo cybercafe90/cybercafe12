@@ -104,7 +104,7 @@ function withinRateLimit(key: string): boolean {
 
 export const onRequestGet = async ({ request, env }: Context): Promise<Response> => {
   if (!allowedOrigin(request.headers.get("Origin"))) return json({ error: "Origin not allowed." }, 403);
-  return json({ status: "ok", aiConfigured: Boolean(env.AI), model: MODEL });
+  return json({ status: "ok", aiConfigured: typeof env.AI?.run === "function", model: MODEL });
 };
 
 export const onRequestOptions = async ({ request }: Context): Promise<Response> => {
@@ -151,7 +151,7 @@ export const onRequestPost = async ({ request, env }: Context): Promise<Response
       }
     }
 
-    if (!env.AI) return json({ error: "AI is not configured. The local assistant will continue to help." }, 503);
+    if (!env.AI || typeof env.AI.run !== "function") return json({ error: "AI is not configured. The local assistant will continue to help." }, 503);
 
     const result = await env.AI.run(MODEL, {
       messages: [
