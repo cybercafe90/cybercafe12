@@ -16,6 +16,11 @@ Premium black, white and gold customer service portal for BABA'S CYBER CAFE, Sri
 ## Customer features
 
 - Searchable public service directory and featured service listings
+- Customer email/password registration and sign-in
+- Service-specific application forms with account-linked tracking
+- Private customer document uploads (PDF/JPG/PNG, 10 MB per file)
+- Customer dashboard with application timeline, remarks and secure document links
+- AI-powered Ask Assistant using Cloudflare Workers AI free daily allowance with local fallback
 - Online service application and unique tracking reference
 - Customer tracking and dashboard
 - Public grievance submission and tracking
@@ -23,7 +28,7 @@ Premium black, white and gold customer service portal for BABA'S CYBER CAFE, Sri
 - UPI payment lookup, QR/UPI intent and UTR claim submission
 - WhatsApp and direct contact links
 
-The customer application form does not accept file uploads. The owner portal can upload approved customer documents to private Storage; customer-visible files are shared only through short-lived signed links when the application status permits it.
+The customer portal supports customer registration/sign-in, service-specific application forms, secure customer document uploads and a private application dashboard. Customer uploads are stored in the private `application-documents` bucket and are visible to authorised owner staff only. Customer-visible final documents are shared through short-lived signed links when the application status permits it.
 
 ## Owner portals
 
