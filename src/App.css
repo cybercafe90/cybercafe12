@@ -2012,3 +2012,12 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
     bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
+
+
+/* Service checklist trust labels: distinguish verified sources from preliminary guidance. */
+.service-checklist-status{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;padding:5px 9px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.02em}
+.service-checklist-status.is-verified{color:#9af0c0;background:rgba(34,197,94,.13);border:1px solid rgba(74,222,128,.35)}
+.service-checklist-status.is-preliminary{color:#fbd38d;background:rgba(245,158,11,.12);border:1px solid rgba(251,191,36,.35)}
+.service-checklist-disclaimer{margin:0 0 12px;padding:10px 11px;border-left:3px solid #f59e0b;border-radius:0 8px 8px 0;color:#f5d9a6;background:rgba(245,158,11,.08);font-size:11px;line-height:1.6}
+.service-official-source{display:inline-flex;align-items:center;gap:5px;margin:0 0 12px;color:#8dd5ff;font-size:11px;font-weight:800;text-decoration:none}
+.service-official-source:hover{text-decoration:underline}
