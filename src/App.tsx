@@ -1180,29 +1180,36 @@ function printApplicationReceipt(details: {
 }
 
 function ServiceGuidancePanel({ category }: { category?: Category }) {
-  const [services, setServices] = useState<ServiceRecord[]>([]);
+  const categorySlug = category?.slug;
+  const [loadedCatalogue, setLoadedCatalogue] = useState<{
+    slug: string;
+    services: ServiceRecord[];
+  } | null>(null);
+
   useEffect(() => {
-    if (!category) {
-      setServices([]);
-      return;
-    }
-    const fallback = seedServices.filter((item) => item.category_slug === category.slug);
-    setServices(fallback);
-    if (!supabase) return;
+    if (!categorySlug || !supabase) return;
     let current = true;
     void supabase
       .from("services")
       .select("*")
-      .eq("category_slug", category.slug)
+      .eq("category_slug", categorySlug)
       .eq("is_active", true)
       .order("name", { ascending: true })
       .then(({ data, error }) => {
-        if (current && !error && data) setServices(data as ServiceRecord[]);
+        if (current && !error && data) {
+          setLoadedCatalogue({ slug: categorySlug, services: data as ServiceRecord[] });
+        }
       });
     return () => {
       current = false;
     };
-  }, [category?.slug]);
+  }, [categorySlug]);
+
+  const services = categorySlug
+    ? loadedCatalogue?.slug === categorySlug
+      ? loadedCatalogue.services
+      : seedServices.filter((item) => item.category_slug === categorySlug)
+    : [];
 
   if (!category) return null;
   return (
@@ -1243,7 +1250,6 @@ function ServiceGuidancePanel({ category }: { category?: Category }) {
     </section>
   );
 }
-
 function ApplicationPage() {
   const settings = useSiteSettings();
   const [params] = useSearchParams();
