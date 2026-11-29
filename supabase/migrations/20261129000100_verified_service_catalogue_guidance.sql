@@ -1,3 +1,23 @@
+-- Verification metadata prevents legacy/unverified checklists from being displayed as official.
+alter table public.services
+  add column if not exists required_documents_verified boolean not null default false,
+  add column if not exists eligibility_verified boolean not null default false,
+  add column if not exists application_method_verified boolean not null default false,
+  add column if not exists guidance_last_verified_at date;
+
+-- Fail closed: clear legacy checklists, unverified guidance and old source flags before reseeding.
+update public.services
+set required_documents = '{}'::text[],
+    required_documents_verified = false,
+    eligibility = '',
+    eligibility_verified = false,
+    application_method = '',
+    application_method_verified = false,
+    official_url = null,
+    official_url_verified = false,
+    guidance_last_verified_at = null
+where is_active = true;
+
 -- Verified official-source guidance for the public service catalogue.
 -- Reviewed against the linked official authority pages on 2026-11-29.
 -- Only populate document lists where the cited official source exposes service-specific evidence.
@@ -219,3 +239,37 @@ set
   official_url_verified = true,
   updated_at = now()
 where category_slug = 'labour' and name = 'Labour Registration Assistance';
+
+-- Mark only the exact records reviewed against the sources above.
+-- Empty checklists remain false even when a department portal link is verified.
+update public.services s
+set required_documents_verified = v.docs_verified,
+    eligibility_verified = v.eligibility_verified,
+    application_method_verified = v.method_verified,
+    guidance_last_verified_at = date '2026-11-29'
+from (values
+ ('revenue','Domicile Certificate',true,true,true),
+ ('revenue','Income Certificate',true,true,true),
+ ('revenue','Fard / Jamabandi Assistance',false,true,true),
+ ('central','PAN Card Assistance',false,false,true),
+ ('central','ABHA Assistance',true,true,true),
+ ('central','MSME / Udyam Assistance',true,true,true),
+ ('central','Food Licence / FSSAI Assistance',false,true,true),
+ ('central','Trademark Application Assistance',true,true,true),
+ ('rto','Driving Licence Assistance',true,true,true),
+ ('rto','Learner Licence Assistance',true,true,true),
+ ('rto','Licence Renewal',true,true,true),
+ ('rto','RC-related Services',true,true,true),
+ ('rto','Challan Information Assistance',false,true,true),
+ ('smc','Birth Registration Assistance',false,false,true),
+ ('smc','Death Registration Assistance',false,false,true),
+ ('smc','Building Permission Assistance',false,true,true),
+ ('smc','Trade Licence Assistance',false,true,true),
+ ('labour','Labour Registration Assistance',false,true,true)
+) as v(category_slug,name,docs_verified,eligibility_verified,method_verified)
+where s.category_slug = v.category_slug and s.name = v.name;
+
+comment on column public.services.required_documents_verified is 'True only when required_documents were checked against the linked official service source.';
+comment on column public.services.eligibility_verified is 'True only when eligibility was checked against the linked official service source.';
+comment on column public.services.application_method_verified is 'True only when application_method was checked against the linked official service source.';
+comment on column public.services.guidance_last_verified_at is 'Date when the linked source and associated guidance were last reviewed.';
