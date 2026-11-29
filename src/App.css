@@ -2120,3 +2120,14 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
 .service-guidance-field .service-checklist-disclaimer{margin-top:5px}
 .service-official-source{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;color:#8bdcff;font-size:12px;font-weight:800;text-decoration:none}
 .service-official-source:hover{text-decoration:underline}
+
+
+.admin-customer-documents{display:grid;gap:9px;margin:0 0 15px;padding:13px;border:1px solid var(--line);background:#f8f7f3}
+.admin-customer-documents-head{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--ink);font-size:10px}
+.admin-customer-documents-head span{display:grid;min-width:23px;height:23px;place-items:center;border-radius:50%;background:#eee9dc;color:#6b5938;font-size:9px}
+.admin-customer-documents>p{margin:0;color:var(--muted);font-size:9px;line-height:1.6}
+.admin-customer-documents>a{display:flex;align-items:center;gap:9px;padding:9px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none}
+.admin-customer-documents>a>span{display:grid;min-width:0;flex:1;gap:3px}
+.admin-customer-documents>a b{overflow-wrap:anywhere;font-size:9px}
+.admin-customer-documents>a small{color:var(--muted);font-size:8px;line-height:1.5}
+.admin-customer-documents>a[aria-disabled="true"]{opacity:.55;pointer-events:none}
