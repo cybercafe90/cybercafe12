@@ -30,7 +30,7 @@ test("public navigation and service search work with either backend mode", async
   ).toBeVisible();
   await expect(page.locator(".service-card")).toHaveCount(1);
   await expect(
-    page.getByText(/^1 service in the (initial|live) catalogue$/),
+    page.getByText(/^1 service in the (basic directory|live catalogue)$/),
   ).toBeVisible();
 });
 
@@ -43,7 +43,7 @@ test("service pages and enquiry controls remain usable on mobile", async ({
   ).toBeVisible();
   await expect(page.locator(".service-card")).toHaveCount(12);
   await expect(
-    page.getByText(/^14 services in the (initial|live) catalogue$/),
+    page.getByText(/^14 services in the (basic directory|live catalogue)$/),
   ).toBeVisible();
   await expect(page.getByText("Page 1 of 2")).toBeVisible();
   await page.getByRole("button", { name: "Next page" }).click();
