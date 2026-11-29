@@ -102,6 +102,11 @@ function withinRateLimit(key: string): boolean {
   return true;
 }
 
+export const onRequestGet = async ({ request, env }: Context): Promise<Response> => {
+  if (!allowedOrigin(request.headers.get("Origin"))) return json({ error: "Origin not allowed." }, 403);
+  return json({ status: "ok", aiConfigured: Boolean(env.AI), model: MODEL });
+};
+
 export const onRequestOptions = async ({ request }: Context): Promise<Response> => {
   if (!allowedOrigin(request.headers.get("Origin"))) return json({ error: "Origin not allowed." }, 403);
   return new Response(null, {
