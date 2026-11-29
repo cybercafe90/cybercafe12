@@ -9,7 +9,7 @@ set
   required_documents = array[
     'Aadhaar card of the applicant',
     'Address proof selected from the current Jansugam service page',
-    'Evidence for the applicable Rule 5 route, such as PRC or parent PRC, birth certificate, or qualifying residence or education records, as applicable'
+    'Evidence for the applicant’s exact Rule 5 route only: PRC or parent PRC; birth certificate; qualifying residence or education records; migrant registration; service certificate; or spouse domicile and marriage proof, as applicable. These are alternative routes, not a combined mandatory set.'
   ],
   eligibility = 'Individual applicants. Eligibility depends on the applicable Rule 5 route and supporting evidence; residence, family status and education routes are not interchangeable. Confirm the applicant-specific route with the official service page.',
   application_method = 'Register and apply through the J&K Jansugam service. The official service page lists online, kiosk and in-person submission modes. Select the correct service and Tehsil before submission.',
@@ -126,7 +126,7 @@ set
     'Form 1 self-declaration of physical fitness, where required',
     'Form 1A medical certificate, where applicable to the application',
     'Form 5 driving-school certificate, where applicable',
-    'Photograph and signature, where requested by the current application flow'
+    'Photograph, where requested by the current application flow'
   ],
   eligibility = 'Eligibility depends on the licence class, applicant age, learner-licence status, medical requirements and current Motor Vehicles rules. The Parivahan portal and licensing authority determine the applicable conditions.',
   application_method = 'Select the relevant driving licence service on Parivahan, choose the licensing authority and application type, review the current form and document list, pay the displayed official fee and attend any required test or RTO appointment.',
