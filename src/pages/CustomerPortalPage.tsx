@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowRight, CheckCircle2, ClipboardList, FileText, LogOut, ShieldCheck, UserRound, RefreshCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardList, FileText, LogOut, ShieldCheck, UserRound, RefreshCw, Upload } from "lucide-react";
 import { categories, type ApplicationStatus } from "../data";
 import { callFunction, isSupabaseConfigured, supabase } from "../lib/supabase";
 import "./CustomerPortalPage.css";
 
 type CustomerApplication = {
+  id: string;
   trackingId: string;
   fullName: string;
   mobile: string;
@@ -17,6 +18,7 @@ type CustomerApplication = {
   history: { status: ApplicationStatus; created_at: string }[];
   remarks: { body: string; created_at: string }[];
   documents: { name: string; url: string; expiresAt: string }[];
+  uploads: { name: string; submittedAt: string; reviewStatus: string }[];
 };
 type DashboardData = {
   profile: { fullName: string; mobile: string; email: string };
@@ -28,6 +30,55 @@ const statusTone = (status: string) =>
   status === "Completed" || status === "Approved" ? "is-success" :
   status === "Rejected" ? "is-danger" :
   status === "Documents Required" ? "is-warning" : "is-progress";
+
+function CustomerDocumentUpload({ applicationId, onUploaded }: { applicationId: string; onUploaded: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !file) return;
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size < 8) {
+      setError("Choose a valid PDF, JPG or PNG file up to 10 MB.");
+      return;
+    }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData.session) throw new Error("Your session expired. Sign in again.");
+      const body = new FormData();
+      body.append("applicationId", applicationId);
+      body.append("file", file);
+      const { data, error: uploadError } = await supabase.functions.invoke<{ success: boolean; error?: string; document?: { name: string } }>("customer-upload-document", {
+        body,
+        headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+      });
+      if (uploadError) throw uploadError;
+      if (!data?.success) throw new Error(data?.error || "Document upload could not be completed.");
+      setMessage(`${data.document?.name ?? file.name} uploaded securely. It is awaiting owner review.`);
+      setFile(null);
+      const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="file"]');
+      if (input) input.value = "";
+      onUploaded();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Document upload failed. Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="customer-upload-area">
+      <form className="customer-upload-form" onSubmit={submit}>
+        <label className="field"><span>Upload supporting document (PDF, JPG or PNG · max 10 MB)</span><input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(event) => setFile(event.target.files?.[0] ?? null)} required/></label>
+        <button className="button button-outline" type="submit" disabled={!file || busy}>{busy ? "Uploading securely…" : "Upload document"} <Upload size={15}/></button>
+      </form>
+      <p className="customer-upload-note">Files are stored privately and are visible to the owner for review. They are not shared as customer-download links until approved.</p>
+      {error && <p className="notice notice-error" role="alert">{error}</p>}
+      {message && <p className="notice notice-success" role="status">{message}</p>}
+    </div>
+  );
+}
 
 export default function CustomerPortalPage() {
   const location = useLocation();
@@ -236,6 +287,8 @@ export default function CustomerPortalPage() {
               {item.remarks.length > 0 && <div className="customer-update"><b>Latest update</b><p>{item.remarks[0].body}</p></div>}
               {item.history.length > 0 && <div className="customer-history"><b>Progress</b><ol>{item.history.map((event, index) => <li key={`${event.status}-${event.created_at}`} className={index === item.history.length - 1 ? "is-current" : ""}><span>{event.status}</span><small>{new Date(event.created_at).toLocaleDateString("en-IN")}</small></li>)}</ol></div>}
               {item.documents.length > 0 && <div className="customer-documents"><b>Available documents</b>{item.documents.map((doc) => <a href={doc.url} key={doc.url} target="_blank" rel="noreferrer"><FileText size={15}/>{doc.name}</a>)}</div>}
+              {item.uploads.length > 0 && <div className="customer-upload-history"><b>Your uploaded documents</b>{item.uploads.map((upload) => <div key={`${upload.name}-${upload.submittedAt}`}><FileText size={14}/><span>{upload.name}</span><small>{upload.reviewStatus} · {new Date(upload.submittedAt).toLocaleDateString("en-IN")}</small></div>)}</div>}
+              {!["Approved", "Completed", "Rejected"].includes(item.status) && <CustomerDocumentUpload applicationId={item.id} onUploaded={() => setRefreshKey((value) => value + 1)} />}
               <div className="customer-application-foot"><span>Current status: <b>{item.status}</b></span><Link to="/track" state={{trackingId:item.trackingId}}>Open detailed tracking <ArrowRight size={14}/></Link></div>
             </article>
           ))}
