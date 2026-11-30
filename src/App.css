@@ -2120,3 +2120,5 @@ body:has(.cyber-home) .ask-question-trigger svg { color:#00f5ff; }
 .service-guidance-field .service-checklist-disclaimer{margin-top:5px}
 .service-official-source{display:inline-flex;align-items:center;gap:6px;margin:0 0 12px;color:#8bdcff;font-size:12px;font-weight:800;text-decoration:none}
 .service-official-source:hover{text-decoration:underline}
+
+.admin-customer-documents{display:grid;gap:10px}.admin-customer-document{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:9px;background:#f8fafc}.admin-customer-document-info{display:grid;gap:4px;min-width:0}.admin-customer-document-info a{display:inline-flex;align-items:center;gap:7px;color:#087c91;font-weight:700;overflow-wrap:anywhere}.admin-customer-document-info small,.admin-customer-documents>small{color:var(--muted);font-size:11px;line-height:1.45}.admin-customer-document .button{flex:0 0 auto}@media(max-width:600px){.admin-customer-document{align-items:stretch;flex-direction:column}.admin-customer-document .button{width:100%}}
