@@ -1,4 +1,4 @@
-import { type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
 import { checkRateLimit, serviceClient } from '../_shared/auth.ts'
 import { sendCustomerEmail } from '../_shared/email.ts'
 import { createTrackingReference, normalizeMobile, preflight, response } from '../_shared/http.ts'
@@ -37,7 +37,7 @@ Deno.serve(async (request) => {
     const body = JSON.parse(raw)
     const fullName = typeof body.fullName === 'string' ? body.fullName.trim().replace(/\s+/g, ' ') : ''
     const mobile = normalizeMobile(body.mobile)
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    let email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     const category = typeof body.category === 'string' ? body.category : ''
     const service = typeof body.service === 'string' ? body.service.trim() : ''
     const description = typeof body.description === 'string' ? body.description.trim() : ''
@@ -52,7 +52,28 @@ Deno.serve(async (request) => {
       if (!serviceRecord) return response(request, { error: 'The selected service is unavailable. Refresh the catalogue and try again.' }, 400)
     }
 
-    const userId: string | null = null
+    let userId: string | null = null
+    const authorization = request.headers.get('authorization')
+    if (authorization) {
+      const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]
+      const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
+      const url = Deno.env.get('SUPABASE_URL')
+      if (!token || !anonKey || !url) return response(request, { error: 'Customer sign-in could not be verified.' }, 401)
+      const authClient = createClient(url, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { autoRefreshToken: false, persistSession: false },
+      })
+      const { data: { user }, error: authError } = await authClient.auth.getUser(token)
+      if (authError || !user || !user.email) return response(request, { error: 'Please sign in again before submitting your application.' }, 401)
+      userId = user.id
+      email = user.email.trim().toLowerCase()
+      const { error: profileError } = await admin.from('profiles').upsert({
+        id: user.id,
+        full_name: fullName,
+        mobile,
+      }, { onConflict: 'id' })
+      if (profileError) throw new Error('Customer profile could not be saved.')
+    }
 
     let saved: { id: string; tracking_id: string; email: string; full_name: string; service_name: string } | null = null
     for (let attempt = 0; attempt < 2 && !saved; attempt += 1) {
