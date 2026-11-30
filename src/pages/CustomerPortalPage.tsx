@@ -35,7 +35,7 @@ export default function CustomerPortalPage() {
   const path = location.pathname;
   const mode = path === "/customer/register" ? "register" : path === "/customer/apply" ? "apply" : "login";
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
   const [fullName, setFullName] = useState("");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
@@ -52,7 +52,7 @@ export default function CustomerPortalPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    if (!supabase) { setAuthReady(true); return; }
+    if (!supabase) return;
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ? { id: session.user.id, email: session.user.email ?? "" } : null);
       setAuthReady(true);
@@ -78,10 +78,10 @@ export default function CustomerPortalPage() {
 
   const loadDashboard = useCallback(async () => {
     if (!supabase || !user) return;
-    setBusy(true);
     setError("");
     try {
       const { data } = await supabase.auth.getSession();
+      setBusy(true);
       if (!data.session) throw new Error("Your session expired. Please sign in again.");
       const result = await callFunction<DashboardData>("customer-dashboard", {}, data.session.access_token);
       setDashboard(result);
@@ -96,10 +96,6 @@ export default function CustomerPortalPage() {
 
   const categoriesWithServices = useMemo(() => categories.filter((item) => services.some((entry) => entry.category_slug === item.slug)), [services]);
   const serviceOptions = useMemo(() => services.filter((item) => item.category_slug === category), [services, category]);
-
-  useEffect(() => {
-    if (!category && categoriesWithServices.length) setCategory(categoriesWithServices[0].slug);
-  }, [category, categoriesWithServices]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,7 +199,7 @@ export default function CustomerPortalPage() {
           <div className="customer-form-grid">
             <label className="field"><span>Customer name</span><input value={dashboard?.profile.fullName ?? fullName} readOnly required/></label>
             <label className="field"><span>Registered email</span><input value={user.email} readOnly/></label>
-            <label className="field"><span>Department</span><select value={category} onChange={(e) => {setCategory(e.target.value);setService("");}} required>{categoriesWithServices.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>
+            <label className="field"><span>Department</span><select value={category} onChange={(e) => {setCategory(e.target.value);setService("");}} required><option value="">Choose department</option>{categoriesWithServices.map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}</select></label>
             <label className="field"><span>Service</span><select value={service} onChange={(e) => setService(e.target.value)} required><option value="">Choose service</option>{serviceOptions.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
             <label className="field field-wide"><span>Describe the assistance required</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} minLength={10} maxLength={2000} rows={5} required placeholder="Briefly explain what you need help with. Do not include OTPs, passwords or bank PINs."/></label>
           </div>
