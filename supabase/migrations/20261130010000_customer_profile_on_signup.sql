@@ -1,6 +1,4 @@
-create schema if not exists private;
-
-create or replace function private.handle_new_customer_profile()
+create or replace function public.handle_new_auth_user()
 returns trigger
 language plpgsql
 security definer
@@ -10,17 +8,14 @@ begin
   insert into public.profiles (id, full_name, mobile)
   values (
     new.id,
-    nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
-    nullif(trim(new.raw_user_meta_data ->> 'mobile'), '')
+    nullif(left(trim(new.raw_user_meta_data ->> 'full_name'), 120), ''),
+    nullif(left(trim(new.raw_user_meta_data ->> 'mobile'), 20), '')
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update
+    set full_name = coalesce(public.profiles.full_name, excluded.full_name),
+        mobile = coalesce(public.profiles.mobile, excluded.mobile);
   return new;
 end;
 $$;
 
-revoke all on function private.handle_new_customer_profile() from public, anon, authenticated;
-
-drop trigger if exists on_auth_user_created_customer_profile on auth.users;
-create trigger on_auth_user_created_customer_profile
-  after insert on auth.users
-  for each row execute function private.handle_new_customer_profile();
+revoke all on function public.handle_new_auth_user() from public, anon, authenticated;
