@@ -122,7 +122,7 @@ export default function CustomerPortalPage() {
       } else {
         const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
         if (signInError) throw signInError;
-        if (data.user) navigate("/dashboard", { replace: true });
+        if (data.user) navigate("/customer/dashboard", { replace: true });
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "We could not complete sign-in.");
@@ -151,7 +151,7 @@ export default function CustomerPortalPage() {
       }, data.session.access_token);
       setNotice(`Application submitted successfully. Your tracking reference is ${result.trackingId}.`);
       setDescription(""); setConsent(false);
-      navigate("/dashboard", { replace: true });
+      navigate("/customer/dashboard", { replace: true });
       setRefreshKey((value) => value + 1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Your application could not be submitted.");
