@@ -32,8 +32,44 @@ Deno.serve(async (request) => {
       admin.from('applications').select('id', { count: 'exact', head: true }).eq('status', documentStatus),
     ])
     if (applications.error || total.error || pending.error || completed.error || documents.error) throw new Error('Overview could not be loaded.')
+    const applicationItems = applications.data ?? []
+    const applicationIds = applicationItems.map((item) => item.id)
+    const { data: documentRows, error: documentError } = applicationIds.length
+      ? await admin.from('application_documents')
+        .select('id, application_id, file_name, storage_path, mime_type, file_size_bytes, is_customer_visible, created_at')
+        .in('application_id', applicationIds)
+        .order('created_at', { ascending: false })
+        .limit(200)
+      : { data: [], error: null }
+    if (documentError) throw new Error('Application documents could not be loaded.')
+    const signedDocuments = await Promise.all((documentRows ?? []).map(async (document) => {
+      const { data: signed } = await admin.storage.from('application-documents')
+        .createSignedUrl(document.storage_path, 300, { download: document.file_name })
+      return signed?.signedUrl ? {
+        id: document.id,
+        application_id: document.application_id,
+        file_name: document.file_name,
+        url: signed.signedUrl,
+        mime_type: document.mime_type,
+        file_size_bytes: document.file_size_bytes,
+        is_customer_visible: document.is_customer_visible,
+        source: document.storage_path.startsWith('customers/') ? 'Customer upload' : 'Owner upload',
+        created_at: document.created_at,
+      } : null
+    }))
+    const documentsByApplication = new Map<string, NonNullable<(typeof signedDocuments)[number]>[]>()
+    for (const document of signedDocuments) {
+      if (!document) continue
+      const current = documentsByApplication.get(document.application_id) ?? []
+      current.push(document)
+      documentsByApplication.set(document.application_id, current)
+    }
+    const items = applicationItems.map((application) => ({
+      ...application,
+      documents: documentsByApplication.get(application.id) ?? [],
+    }))
     return response(request, {
-      items: applications.data ?? [],
+      items,
       count: applications.count ?? 0,
       page,
       pageSize,

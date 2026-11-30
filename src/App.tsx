@@ -1859,6 +1859,17 @@ function WebsiteSettingsEditor() {
   );
 }
 
+type AdminDocument = {
+  id: string;
+  file_name: string;
+  url: string;
+  mime_type: string;
+  file_size_bytes: number;
+  is_customer_visible: boolean;
+  source: string;
+  created_at: string;
+};
+
 type AdminApplication = {
   id: string;
   tracking_id: string;
@@ -1869,6 +1880,7 @@ type AdminApplication = {
   service_name: string;
   status: ApplicationStatus;
   created_at: string;
+  documents: AdminDocument[];
 };
 
 type AdminFeedbackOverviewData = {
@@ -2670,6 +2682,28 @@ function AdminPage() {
     }
   }
 
+  async function setDocumentVisibility(document: AdminDocument, visible: boolean) {
+    if (!supabase || !active) return;
+    setBusy(true);
+    setError("");
+    const { error: updateError } = await supabase
+      .from("application_documents")
+      .update({ is_customer_visible: visible })
+      .eq("id", document.id);
+    if (updateError) setError(updateError.message);
+    else {
+      setActive({
+        ...active,
+        documents: active.documents.map((item) =>
+          item.id === document.id ? { ...item, is_customer_visible: visible } : item,
+        ),
+      });
+      setNotice(visible ? "Document approved for customer visibility." : "Document kept private.");
+      setOverviewVersion((version) => version + 1);
+    }
+    setBusy(false);
+  }
+
   const shownApplications = applications;
 
   return (
@@ -3398,6 +3432,22 @@ function AdminPage() {
                       rows={3}
                     />
                   </label>
+                  <div className="field admin-customer-documents">
+                    <span>Application documents</span>
+                    {active.documents.length ? active.documents.map((document) => (
+                      <div className="admin-customer-document" key={document.id}>
+                        <div className="admin-customer-document-info">
+                          <a href={document.url} target="_blank" rel="noreferrer"><FileText size={15}/>{document.file_name}</a>
+                          <small>{document.source} · {(document.file_size_bytes / 1024).toFixed(0)} KB · {new Date(document.created_at).toLocaleString("en-IN")}</small>
+                          <small>{document.is_customer_visible ? "Approved for customer visibility" : "Private · owner review required"}</small>
+                        </div>
+                        <button type="button" className="button button-outline" disabled={busy} onClick={() => void setDocumentVisibility(document, !document.is_customer_visible)}>
+                          {document.is_customer_visible ? "Keep private" : "Approve visibility"}
+                        </button>
+                      </div>
+                    )) : <small>No documents uploaded for this application yet.</small>}
+                    <small>Files are private. Approving visibility only makes a file available to the customer after the application is Approved or Completed.</small>
+                  </div>
                   <div className="field">
                     <span>Share an approved customer document</span>
                     <label className={`admin-document-dropzone${uploading ? " is-uploading" : ""}`}>
