@@ -69,6 +69,7 @@ const PrintAdminPortal = lazy(() => import("./pages/PrintAdminPortal"));
 const InstantApiAdminPortal = lazy(() => import("./pages/InstantApiAdminPortal"));
 const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPortal"));
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
+const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage"));
 import "./App.css";
 import "./cyber-theme.css";
 import "./portal-experience.css";
@@ -267,7 +268,7 @@ function Header() {
           <NavLink to="/services" onClick={close}>Services Hub</NavLink>
           <NavLink to="/instant-services" onClick={close}>Instant Services</NavLink>
           <NavLink to="/challan" onClick={close}>Check Challan</NavLink>
-          <NavLink to="/dashboard" onClick={close}>Security Vault</NavLink>
+          <NavLink to="/customer/dashboard" onClick={close}>Customer Portal</NavLink>
           <NavLink to="/track" onClick={close}>Track Reference</NavLink>
           <NavLink to="/about" onClick={close}>About Us</NavLink>
           <NavLink to="/faq" onClick={close}>FAQ</NavLink>
@@ -3961,7 +3962,7 @@ function RoutedApp() {
   const location = useLocation();
   useEffect(() => {
     const path = location.pathname;
-    const privateRoute = ["/admin", "/dashboard", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin"].some(
+    const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin"].some(
       (prefix) => path === prefix || path.startsWith(`${prefix}/`),
     );
     const categorySlug = path.startsWith("/services/")
@@ -3976,7 +3977,11 @@ function RoutedApp() {
       "/instant-services": "Instant Digital Services | BABA'S CYBER CAFE",
       "/apply": "New Enquiry | BABA'S CYBER CAFE",
       "/track": "Track Application | BABA'S CYBER CAFE",
-      "/dashboard": "Customer Dashboard | BABA'S CYBER CAFE",
+      "/dashboard": "Customer Services | BABA'S CYBER CAFE",
+      "/customer/dashboard": "Customer Dashboard | BABA'S CYBER CAFE",
+      "/customer/login": "Customer Sign In | BABA'S CYBER CAFE",
+      "/customer/register": "Customer Registration | BABA'S CYBER CAFE",
+      "/customer/apply": "Apply for a Service | BABA'S CYBER CAFE",
       "/contact": "Contact | BABA'S CYBER CAFE",
       "/privacy": "Privacy Policy | BABA'S CYBER CAFE",
       "/terms": "Terms & Conditions | BABA'S CYBER CAFE",
@@ -3995,7 +4000,11 @@ function RoutedApp() {
       "/instant-services": "Explore online instant digital services, review the service details and charges, and follow the secure order and delivery steps.",
       "/apply": "Send BABA'S CYBER CAFE a service enquiry. Share your contact details and the assistance you need to receive guidance on next steps.",
       "/track": "Securely check your BABA'S CYBER CAFE application progress using your tracking reference and registered mobile number.",
-      "/dashboard": "Access customer tools to review your service requests, application progress and available account actions.",
+      "/dashboard": "Choose customer services, track application references and access the secure customer account portal.",
+      "/customer/dashboard": "Secure customer dashboard to review your applications, progress updates and available documents.",
+      "/customer/login": "Secure customer sign in for BABA'S CYBER CAFE applications and service updates.",
+      "/customer/register": "Create a secure BABA'S CYBER CAFE customer account to submit and track service applications.",
+      "/customer/apply": "Submit a service application from your secure customer account and receive a tracking reference.",
       "/contact": "Contact BABA'S CYBER CAFE in Srinagar by phone, WhatsApp or email for independent digital application and document assistance.",
       "/privacy": "Read how BABA'S CYBER CAFE handles customer information, service enquiries, application details, data security and privacy requests.",
       "/terms": "Review the terms for using BABA'S CYBER CAFE independent digital service assistance, website features and customer support.",
@@ -4079,6 +4088,11 @@ function RoutedApp() {
         <Route path="/challan" element={<ChallanPortal />} />
         <Route path="/track" element={<TrackPage />} />
         <Route path="/dashboard" element={<CustomerDashboard />} />
+        <Route path="/customer/dashboard" element={<CustomerPortalPage />} />
+        <Route path="/customer/login" element={<CustomerPortalPage />} />
+        <Route path="/customer/register" element={<CustomerPortalPage />} />
+        <Route path="/customer/apply" element={<CustomerPortalPage />} />
+        <Route path="/customer-services" element={<CustomerDashboard />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<LegalPage privacy />} />
         <Route path="/terms" element={<LegalPage />} />
