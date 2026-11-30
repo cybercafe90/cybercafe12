@@ -25,6 +25,17 @@ Deno.serve(async (request) => {
         admin.from('application_status_history').select('status, created_at').eq('application_id', application.id).order('created_at', { ascending: true }),
         admin.from('application_remarks').select('body, created_at').eq('application_id', application.id).eq('visibility', 'customer').order('created_at', { ascending: false }).limit(5),
       ])
+      const { data: customerUploads } = await admin.from('application_documents')
+        .select('file_name, created_at, is_customer_visible')
+        .eq('application_id', application.id)
+        .eq('uploaded_by', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20)
+      const uploads = (customerUploads ?? []).map((file) => ({
+        name: file.file_name,
+        submittedAt: file.created_at,
+        reviewStatus: file.is_customer_visible ? 'Accepted' : 'Pending review',
+      }))
       const documents: { name: string; url: string; expiresAt: string }[] = []
       if (['Approved', 'Completed'].includes(application.status)) {
         const { data: files } = await admin.from('application_documents').select('file_name, storage_path').eq('application_id', application.id).eq('is_customer_visible', true).order('created_at', { ascending: false }).limit(10)
@@ -33,7 +44,7 @@ Deno.serve(async (request) => {
           if (signed?.signedUrl) documents.push({ name: file.file_name, url: signed.signedUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() })
         }
       }
-      return { trackingId: application.tracking_id, fullName: application.full_name, mobile: application.mobile, email: application.email, category: application.category_slug, service: application.service_name, status: application.status, submittedAt: application.created_at, history: history ?? [], remarks: remarks ?? [], documents }
+      return { id: application.id, uploads, trackingId: application.tracking_id, fullName: application.full_name, mobile: application.mobile, email: application.email, category: application.category_slug, service: application.service_name, status: application.status, submittedAt: application.created_at, history: history ?? [], remarks: remarks ?? [], documents }
     }))
     return response(request, { profile: { fullName: profile?.full_name ?? '', mobile: profile?.mobile ?? '', email: user.email ?? '' }, applications: items }, 200, { 'Cache-Control': 'no-store, private', 'Pragma': 'no-cache' })
   } catch (reason) {
