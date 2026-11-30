@@ -115,7 +115,7 @@ export default function CustomerPortalPage() {
         if (data.user && data.session) {
           setUser({ id: data.user.id, email: data.user.email ?? email.trim() });
           setNotice("Your customer account is ready. You can now submit and track applications.");
-          navigate("/dashboard", { replace: true });
+          navigate("/customer/dashboard", { replace: true });
         } else {
           setNotice("Registration received. Check your email for the sign-in confirmation before continuing.");
         }
@@ -167,7 +167,7 @@ export default function CustomerPortalPage() {
   if (!isSupabaseConfigured) return <main className="content-page customer-portal"><div className="customer-panel"><h1>Customer portal unavailable</h1><p>Secure account services are not configured right now. Please contact support@babacybercafe.in.</p></div></main>;
   if (!authReady) return <main className="content-page customer-portal"><p role="status">Checking secure sign-in…</p></main>;
 
-  if (!user || mode === "login" && path !== "/dashboard") {
+  if (!user || (mode === "login" && path === "/customer/login")) {
     return (
       <main className="content-page customer-portal">
         <section className="customer-auth-card">
@@ -196,7 +196,7 @@ export default function CustomerPortalPage() {
   if (mode === "apply") {
     return (
       <main className="content-page customer-portal">
-        <div className="customer-page-head"><div><span className="eyebrow">SECURE APPLICATION FORM</span><h1>Apply for a service.</h1><p>Choose a department and service. Your new reference will appear in your customer dashboard.</p></div><Link className="button button-outline" to="/dashboard">Back to dashboard</Link></div>
+        <div className="customer-page-head"><div><span className="eyebrow">SECURE APPLICATION FORM</span><h1>Apply for a service.</h1><p>Choose a department and service. Your new reference will appear in your customer dashboard.</p></div><Link className="button button-outline" to="/customer/dashboard">Back to dashboard</Link></div>
         <form className="customer-application-form" onSubmit={submitApplication}>
           <div className="customer-form-grid">
             <label className="field"><span>Customer name</span><input value={dashboard?.profile.fullName ?? fullName} readOnly required/></label>
