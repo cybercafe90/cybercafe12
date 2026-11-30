@@ -39,6 +39,7 @@ function CustomerDocumentUpload({ applicationId, onUploaded }: { applicationId: 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     if (!supabase || !file) return;
     if (!["application/pdf", "image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024 || file.size < 8) {
       setError("Choose a valid PDF, JPG or PNG file up to 10 MB.");
@@ -59,7 +60,7 @@ function CustomerDocumentUpload({ applicationId, onUploaded }: { applicationId: 
       if (!data?.success) throw new Error(data?.error || "Document upload could not be completed.");
       setMessage(`${data.document?.name ?? file.name} uploaded securely. It is awaiting owner review.`);
       setFile(null);
-      const input = event.currentTarget.querySelector<HTMLInputElement>('input[type="file"]');
+      const input = formElement.querySelector<HTMLInputElement>('input[type="file"]');
       if (input) input.value = "";
       onUploaded();
     } catch (reason) {
