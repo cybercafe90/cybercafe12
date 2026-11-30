@@ -92,7 +92,9 @@ export default function CustomerPortalPage() {
     }
   }, [user]);
 
-  useEffect(() => { void loadDashboard(); }, [loadDashboard, refreshKey]);
+  useEffect(() => {
+    queueMicrotask(() => { void loadDashboard(); });
+  }, [loadDashboard, refreshKey]);
 
   const categoriesWithServices = useMemo(() => categories.filter((item) => services.some((entry) => entry.category_slug === item.slug)), [services]);
   const serviceOptions = useMemo(() => services.filter((item) => item.category_slug === category), [services, category]);
