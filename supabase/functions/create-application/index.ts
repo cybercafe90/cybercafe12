@@ -55,7 +55,7 @@ Deno.serve(async (request) => {
     let userId: string | null = null
     const authorization = request.headers.get('authorization')
     if (authorization) {
-      const token = authorization.match(/^Bearer\\s+(.+)$/i)?.[1]
+      const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]
       const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
       const url = Deno.env.get('SUPABASE_URL')
       if (!token || !anonKey || !url) return response(request, { error: 'Customer sign-in could not be verified.' }, 401)
