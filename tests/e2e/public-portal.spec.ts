@@ -36,6 +36,7 @@ test("public navigation and service search work with either backend mode", async
 
 test("instant services customer route and legacy admin route resolve directly", async ({ page }) => {
   await page.goto("/instant-services");
+  await expect(page).toHaveURL(/\/instant-services$/);
   await expect(page.getByRole("heading", { name: "Digital services, made simpler." })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose your service" })).toBeVisible();
   if (backendConfigured) {
@@ -46,10 +47,12 @@ test("instant services customer route and legacy admin route resolve directly", 
   }
 
   await page.goto("/admin/api-instant-services");
+  await expect(page).toHaveURL(/\/admin\/api-instant-services$/);
   await expect(page.getByRole("heading", { name: "Owner access required" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open owner login" })).toHaveAttribute("href", "/admin/login");
 
   await page.goto("/admin/instant-api");
+  await expect(page).toHaveURL(/\/admin\/instant-api$/);
   await expect(page.getByRole("heading", { name: "Owner access required" })).toBeVisible();
 });
 
