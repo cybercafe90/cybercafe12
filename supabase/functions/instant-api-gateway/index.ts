@@ -131,8 +131,8 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const endpoint = new URL(service.endpoint_url);
   const isDevloPerVahan = service.slug === "vahan-to-mobile" && endpoint.hostname === DEVLOPER_HOST && endpoint.pathname === "/api/v1/vahan_to_mobile.php";
   const isSmmService = endpoint.hostname === SMM_BASE_HOST;
-  if (endpoint.protocol !== "https:" || (!isSmmService && !isDevloPerVahan) || endpoint.username || endpoint.password || endpoint.hash) throw new Error("Provider endpoint is not on the approved host.");
-  if (service.slug === "vahan-to-mobile" && !isDevloPerVahan) throw new Error("Vahan-to-Mobile must use its explicitly approved DEVLOPER endpoint.");
+  if (endpoint.protocol !== "https:" || (!isSmmService && !isDevloPerVahan) || endpoint.port || endpoint.username || endpoint.password || endpoint.hash) throw new Error("Provider endpoint is not on the approved host.");
+  if (service.slug === "vahan-to-mobile" && (!isDevloPerVahan || endpoint.search || service.http_method !== "GET")) throw new Error("Vahan-to-Mobile must use its explicitly approved DEVLOPER GET endpoint without preset query parameters.");
   if (service.slug === "vehicle-rc-pdf") { endpoint.pathname = "/api/rc-pdf.php"; endpoint.search = ""; endpoint.hash = ""; }
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
