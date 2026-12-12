@@ -60,3 +60,22 @@ This PR is a draft. Its SQL migration is not applied to production, its Edge Fun
 ## DEVLOPER API — verified Vahan-to-Mobile contract
 
 The supplied documentation confirms only this service so far: `GET https://dip.salmacyber.shop/api/v1/vahan_to_mobile.php` with `api_key` and a whitespace-free `vrn`. The shared credential secret is `DEVLOPER_API_KEY`, stored only in Supabase Edge Function Secrets. The sample response reports a provider charge of ₹6.00; the catalogue provider-cost reference is set to ₹6. The current customer price is not changed by this integration. The service remains disabled and `authorization_verified=false` until provider authorization, lawful use, consent controls, and pricing are reviewed. The sample API key was exposed in a chat message and must be rotated before any test or deployment.
+
+
+## DEVLOPER endpoint inventory (URLs supplied by owner)
+
+The following endpoint URLs have been added to a draft catalogue migration and share the server-side secret name `DEVLOPER_API_KEY`:
+
+| Service slug | DEVLOPER endpoint |
+|---|---|
+| `vahan-to-mobile` | `/api/v1/vahan_to_mobile.php` |
+| `voter-mobile-link` | `/api/v1/voter_mobile_link.php` |
+| `aadhaar-to-pan` | `/api/v1/aadhaar_to_pan.php` |
+| `pan-verification` | `/api/v1/pan_details.php` |
+| `driving-licence-hd-pdf` | `/api/v1/dl_pdf.php` |
+| `learner-licence-pdf` | `/api/v1/ll_pdf.php` |
+| `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` |
+
+Only the Vahan-to-Mobile method, parameters, query-key authentication, and JSON success shape have been confirmed by supplied documentation. For the other six endpoints (including the seven total rows above), obtain each API's HTTP method, required request fields, authentication placement, success/error examples, pending behaviour, and PDF format/size limits before implementing or enabling provider calls. The migration deliberately preserves the existing HTTP method and customer price for each service, sets the shared secret name, and forces the service disabled and unauthorised. The existing SMM catalogue configuration is not overwritten in production because this migration is still in a draft PR.
+
+Admin workflow target: provider/service enablement, endpoint and protocol status, customer price (owner-controlled), provider cost (owner-only), health/latency/error monitoring, paid-order queue, processing/unknown/refund states, audit history, and test-mode checks. Do not expose provider keys, raw personal lookup inputs, provider wallet balance, or provider costs to customers or agent roles.
