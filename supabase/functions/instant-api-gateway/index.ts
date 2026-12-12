@@ -95,7 +95,38 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
   if (!response.ok) throw new Error("Razorpay request failed with status " + response.status);
   return json;
 }
-type Service = { slug: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
+type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
+
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" {
+  let endpoint: URL;
+  try { endpoint = new URL(service.endpoint_url); }
+  catch { throw new Error("Provider endpoint is invalid."); }
+  if (endpoint.protocol !== "https:" || endpoint.port || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error("Provider endpoint is not a valid approved HTTPS endpoint.");
+  }
+  if (endpoint.hostname === DEVLOPER_HOST) {
+    if (service.slug === "vahan-to-mobile" &&
+        endpoint.pathname === "/api/v1/vahan_to_mobile.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-vahan";
+    throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
+  }
+  if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
+  const paths: Record<string, { path: string; method: string }> = {
+    "voter-mobile-link": { path: "/api/voter-mobile-link.php", method: "POST" },
+    "aadhaar-to-pan": { path: "/api/aadhaar-to-pan.php", method: "GET" },
+    "pan-verification": { path: "/api/pan-verification.php", method: "GET" },
+    "vehicle-rc-pdf": { path: "/api/rc-pdf.php", method: "GET" },
+    "number-details": { path: "/api/number-details.php", method: "GET" },
+    "driving-licence-hd-pdf": { path: "/api/dl-hd-pdf.php", method: "GET" },
+    "voter-status": { path: "/api/voter-status.php", method: "GET" },
+  };
+  const expected = paths[service.slug];
+  if (!expected || endpoint.pathname !== expected.path || service.http_method.toUpperCase() !== expected.method) {
+    throw new Error("Provider endpoint or method does not match the verified service contract.");
+  }
+  return "smm";
+}
 function validateInput(slug: string, input: Record<string, unknown>) {
   const fields: Record<string, string[]> = {
     "voter-mobile-link": ["epic_no", "mobile_no"],
@@ -128,12 +159,9 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   return output;
 }
 async function callProvider(service: Service, input: Record<string, string>) {
+  const providerMode = assertProviderConfiguration(service);
   const endpoint = new URL(service.endpoint_url);
-  const isDevloPerVahan = service.slug === "vahan-to-mobile" && endpoint.hostname === DEVLOPER_HOST && endpoint.pathname === "/api/v1/vahan_to_mobile.php";
-  const isSmmService = endpoint.hostname === SMM_BASE_HOST;
-  if (endpoint.protocol !== "https:" || (!isSmmService && !isDevloPerVahan) || endpoint.port || endpoint.username || endpoint.password || endpoint.hash) throw new Error("Provider endpoint is not on the approved host.");
-  if (service.slug === "vahan-to-mobile" && (!isDevloPerVahan || endpoint.search || service.http_method !== "GET")) throw new Error("Vahan-to-Mobile must use its explicitly approved DEVLOPER GET endpoint without preset query parameters.");
-  if (service.slug === "vehicle-rc-pdf") { endpoint.pathname = "/api/rc-pdf.php"; endpoint.search = ""; endpoint.hash = ""; }
+  const isDevloPerVahan = providerMode === "devloper-vahan";
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
   const params = new URLSearchParams(input);
@@ -413,6 +441,13 @@ Deno.serve(async (request: Request) => {
       const { data: service, error } = await admin.from("instant_api_services").select("*").eq("slug", slug).eq("is_enabled", true).eq("authorization_verified", true).maybeSingle();
       if (error) throw error;
       if (!service) return reply(request, { error: "This service is not currently available." }, 409);
+      try {
+        assertProviderConfiguration(service as Service);
+      } catch {
+        // Fail before creating a Razorpay order. Customers must never pay for
+        // an endpoint, method, or authentication contract that is not verified.
+        return reply(request, { error: "This service is temporarily unavailable while its provider connection is being verified. No payment has been taken." }, 409);
+      }
       const secret = Deno.env.get(service.api_key_secret_name);
       if (!secret) return reply(request, { error: "Service credentials are not configured. Please contact support." }, 503);
       if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
