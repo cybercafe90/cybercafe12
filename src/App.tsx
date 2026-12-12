@@ -4150,6 +4150,7 @@ function RoutedApp() {
         <Route path="/admin/payments" element={<PaymentPortal admin />} />
         <Route path="/instant-services" element={<InstantApiCustomerPortal />} />
         <Route path="/admin/instant-api" element={<InstantApiAdminPortal />} />
+        <Route path="/admin/api-instant-services" element={<InstantApiAdminPortal />} />
         <Route path="/admin/login" element={<AdminPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/grievance" element={<GrievancePage />} />
