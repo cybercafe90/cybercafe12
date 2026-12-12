@@ -159,9 +159,8 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   return output;
 }
 async function callProvider(service: Service, input: Record<string, string>) {
-  const providerMode = assertProviderConfiguration(service);
+  assertProviderConfiguration(service);
   const endpoint = new URL(service.endpoint_url);
-  const isDevloPerVahan = providerMode === "devloper-vahan";
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
   const params = new URLSearchParams(input);
