@@ -46,6 +46,7 @@ export default function InstantApiCustomerPortal() {
   const [busy, setBusy] = useState(false);
   const [orderRef, setOrderRef] = useState("");
   const [orderStatus, setOrderStatus] = useState("");
+  const [activeOrder, setActiveOrder] = useState<{ orderId: string; retrievalToken: string } | null>(null);
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState("");
 
@@ -63,6 +64,50 @@ export default function InstantApiCustomerPortal() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!activeOrder || ["succeeded", "refunded", "failed"].includes(orderStatus)) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    let attempts = 0;
+    const poll = async () => {
+      if (cancelled || attempts >= 90) return;
+      attempts += 1;
+      try {
+        const tracked = await callFunction<GatewayResult>("instant-api-gateway", {
+          action: "retrieve_order",
+          orderId: activeOrder.orderId,
+          retrievalToken: activeOrder.retrievalToken,
+        });
+        if (cancelled) return;
+        const nextStatus = tracked.status || "processing";
+        setOrderStatus(nextStatus);
+        if (nextStatus === "succeeded") {
+          setResult(tracked.result ?? null);
+          setNotice("Your service result is ready.");
+          return;
+        }
+        if (nextStatus === "fulfillment_unknown") {
+          setNotice("Your payment is recorded, but the provider has not confirmed the result. Do not pay again. Our support team can reconcile this order.");
+        } else if (nextStatus === "refund_pending") {
+          setNotice("The provider could not confirm completion. Your payment is under refund reconciliation. Do not place another payment for this order.");
+        } else if (nextStatus === "refunded") {
+          setNotice("The refund has been confirmed by the payment gateway.");
+          return;
+        } else {
+          setNotice("Payment received. Your request is being processed securely. You do not need to pay again.");
+        }
+      } catch {
+        if (!cancelled) setNotice("We are checking your order status. Keep this order reference and do not pay again.");
+      }
+      if (!cancelled) timer = window.setTimeout(poll, 5000);
+    };
+    timer = window.setTimeout(poll, 2500);
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [activeOrder, orderStatus]);
+
   const resultObject = result && typeof result === "object" && !Array.isArray(result) ? result as Record<string, unknown> : null;
   const nestedResult = resultObject?.data && typeof resultObject.data === "object" ? resultObject.data as Record<string, unknown> : null;
   const pdfBase64 = [resultObject?.pdf_base64, resultObject?.pdf, nestedResult?.pdf_base64, nestedResult?.pdf].find(value => typeof value === "string" && value.length > 100) as string | undefined;
@@ -73,7 +118,7 @@ export default function InstantApiCustomerPortal() {
   }, [query, services]);
 
   function openService(service: Service) {
-    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef("");
+    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
   }
 
   async function checkout(event: React.FormEvent<HTMLFormElement>) {
@@ -102,12 +147,19 @@ export default function InstantApiCustomerPortal() {
               razorpayOrderId: payment.razorpay_order_id, razorpayPaymentId: payment.razorpay_payment_id,
               razorpaySignature: payment.razorpay_signature,
             });
-            setOrderRef(created.orderId!); setOrderStatus(verified.status || "processing");
+            setOrderRef(created.orderId!);
+            setActiveOrder({ orderId: created.orderId!, retrievalToken: created.retrievalToken! });
+            setOrderStatus(verified.status || "processing");
             if (verified.status === "succeeded") {
               const fetched = await callFunction<GatewayResult>("instant-api-gateway", { action: "retrieve_order", orderId: created.orderId, retrievalToken: created.retrievalToken });
               setResult(fetched.result ?? null);
             } else setNotice("Payment was verified. Your request is being checked; keep your order reference.");
-          } catch (reason) { setError(reason instanceof Error ? reason.message : "Payment verification is pending. Do not pay again."); setOrderRef(created.orderId!); }
+          } catch (reason) {
+            setError(reason instanceof Error ? reason.message : "Payment verification is pending. Do not pay again.");
+            setOrderRef(created.orderId!);
+            setActiveOrder({ orderId: created.orderId!, retrievalToken: created.retrievalToken! });
+            setOrderStatus("payment_verification_pending");
+          }
           finally { setBusy(false); }
         },
         modal: { ondismiss: () => setBusy(false) },
@@ -116,6 +168,28 @@ export default function InstantApiCustomerPortal() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Checkout could not be started.");
     } finally { setBusy(false); }
+  }
+
+  async function checkOrderStatus() {
+    if (!activeOrder) return;
+    setBusy(true);
+    try {
+      const tracked = await callFunction<GatewayResult>("instant-api-gateway", {
+        action: "retrieve_order",
+        orderId: activeOrder.orderId,
+        retrievalToken: activeOrder.retrievalToken,
+      });
+      setOrderStatus(tracked.status || "processing");
+      if (tracked.status === "succeeded") setResult(tracked.result ?? null);
+      else if (tracked.status === "fulfillment_unknown") setNotice("Provider confirmation is pending. Do not pay again; contact support with your order reference.");
+      else if (tracked.status === "refund_pending") setNotice("Refund reconciliation is in progress. Do not pay again.");
+      else if (tracked.status === "refunded") setNotice("Your refund has been confirmed.");
+      else setNotice("Your order is still processing. No additional payment is required.");
+    } catch {
+      setNotice("We could not refresh the order just now. Your payment reference is safe; please try again shortly.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -143,7 +217,10 @@ export default function InstantApiCustomerPortal() {
         <section className="ia-modal" role="dialog" aria-modal="true" aria-labelledby="ia-modal-title">
           <header><div><span className="iac-eyebrow">SECURE SERVICE REQUEST</span><h2 id="ia-modal-title">{selected.name}</h2><p>{money(Number(selected.customer_price))} · Payment through Razorpay</p></div><button type="button" aria-label="Close" onClick={() => setSelected(null)} disabled={busy}><X size={20}/></button></header>
           {error && <div className="ia-alert ia-error" role="alert">{error}</div>}
-          {orderRef && <div className="ia-alert ia-success" role="status">Order reference: <b>{orderRef}</b> · Status: {orderStatus}</div>}
+          {orderRef && <div className="ia-alert ia-success" role="status">
+            <span>Order reference: <b>{orderRef}</b> · Status: <b>{orderStatus.replaceAll("_", " ")}</b>. Do not pay again for this order.</span>
+            {activeOrder && <button type="button" className="ia-button ia-button-muted" onClick={() => void checkOrderStatus()} disabled={busy}>Check status</button>}
+          </div>}
           {result !== null ? <div className="ia-result"><h3>Service result</h3>{pdfBase64 && <a className="ia-pdf-download" href={`data:application/pdf;base64,${pdfBase64}`} download="BABA-CYBER-CAFE-document.pdf">Download PDF document</a>}{pdfUrl && <a className="ia-pdf-download" href={pdfUrl} target="_blank" rel="noreferrer">Open PDF document</a>}<pre>{JSON.stringify(resultObject ? Object.fromEntries(Object.entries(resultObject).filter(([key]) => !["pdf", "pdf_base64"].includes(key) && !/(?:provider.?cost|cost.?deducted|remaining.?balance|wallet|profit|margin|commission|api.?balance|account.?balance|credit.?balance)/i.test(key))) : result, null, 2)}</pre></div> :
           <form onSubmit={checkout}>
             {(fields[selected.slug] || []).map(field => <label className="ia-field" key={field.name}><span>{field.label}</span><input required={!field.label.includes("optional")} type={field.type || "text"} autoComplete="off" value={input[field.name] || ""} placeholder={field.placeholder} onChange={event => setInput(current => ({ ...current, [field.name]: event.target.value }))}/></label>)}
