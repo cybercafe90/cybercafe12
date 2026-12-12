@@ -64,7 +64,7 @@ The supplied documentation confirms only this service so far: `GET https://dip.s
 
 ## DEVLOPER endpoint inventory (URLs supplied by owner)
 
-The following endpoint URLs have been added to a draft catalogue migration and share the server-side secret name `DEVLOPER_API_KEY`:
+The following endpoint URLs have been inventoried for a separate DEVLOPER provider workspace. They are not yet applied to existing service rows. The intended shared server-side secret name is `DEVLOPER_API_KEY`:
 
 | Service slug | DEVLOPER endpoint |
 |---|---|
@@ -76,6 +76,6 @@ The following endpoint URLs have been added to a draft catalogue migration and s
 | `learner-licence-pdf` | `/api/v1/ll_pdf.php` |
 | `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` |
 
-Only the Vahan-to-Mobile method, parameters, query-key authentication, and JSON success shape have been confirmed by supplied documentation. For the other six endpoints (including the seven total rows above), obtain each API's HTTP method, required request fields, authentication placement, success/error examples, pending behaviour, and PDF format/size limits before implementing or enabling provider calls. The migration deliberately preserves the existing HTTP method and customer price for each service, sets the shared secret name, and forces the service disabled and unauthorised. The existing SMM catalogue configuration is not overwritten in production because this migration is still in a draft PR.
+Only the Vahan-to-Mobile method, parameters, query-key authentication, and JSON success shape have been confirmed by supplied documentation. For the other six endpoints (including the seven total rows above), obtain each API's HTTP method, required request fields, authentication placement, success/error examples, pending behaviour, and PDF format/size limits before implementing or enabling provider calls. No migration changes existing SMM service rows at this stage. A parallel provider setup must be designed and reviewed before any cutover, so existing working SMM services are not accidentally disabled or overwritten.
 
 Admin workflow target: provider/service enablement, endpoint and protocol status, customer price (owner-controlled), provider cost (owner-only), health/latency/error monitoring, paid-order queue, processing/unknown/refund states, audit history, and test-mode checks. Do not expose provider keys, raw personal lookup inputs, provider wallet balance, or provider costs to customers or agent roles.
