@@ -350,6 +350,53 @@ Deno.serve(async (request: Request) => {
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
+    if (action === "admin_set_service_enabled") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
+      if (!/^[a-z0-9-]{2,64}$/.test(slug) || typeof body.enabled !== "boolean") {
+        return reply(request, { error: "A valid service and enabled state are required." }, 400);
+      }
+      const { data: service, error: serviceError } = await admin.from("instant_api_services")
+        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .eq("slug", slug).maybeSingle();
+      if (serviceError) throw serviceError;
+      if (!service) return reply(request, { error: "Service not found." }, 404);
+      if (body.enabled === true) {
+        try { assertProviderConfiguration(service as Service); }
+        catch { return reply(request, { error: "This provider endpoint or protocol is not approved. The service remains disabled." }, 409); }
+        if (!service.authorization_verified) return reply(request, { error: "Provider authorization is not verified. The service remains disabled." }, 409);
+        if (!Deno.env.get(service.api_key_secret_name)) return reply(request, { error: "Provider credential is missing from Edge Function Secrets. The service remains disabled." }, 409);
+        if (service.provider_cost == null || Number(service.customer_price) <= Number(service.provider_cost)) {
+          return reply(request, { error: "Customer price must exceed a confirmed provider cost. The service remains disabled." }, 409);
+        }
+        if (!Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
+            !Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET") ||
+            (Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length < 32 ||
+            !Deno.env.get("TRACK_RATE_SECRET")) {
+          return reply(request, { error: "The payment, encryption, backend or rate-limit configuration is incomplete. The service remains disabled." }, 409);
+        }
+      }
+      const { data: updated, error: updateError } = await admin.from("instant_api_services")
+        .update({ is_enabled: body.enabled })
+        .eq("slug", slug)
+        .select("slug,is_enabled")
+        .single();
+      if (updateError) throw updateError;
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id,
+        action: body.enabled ? "instant_api_service_enabled" : "instant_api_service_disabled",
+        entity_type: "instant_api_services",
+        entity_id: slug,
+        metadata: { enabled: body.enabled },
+      });
+      return reply(request, { success: true, service: updated });
+    }
+
     if (action === "admin_diagnostics") {
       let actor;
       try { actor = await verifyOwner(request, admin); }
@@ -381,7 +428,7 @@ Deno.serve(async (request: Request) => {
         if (!secretConfigured) blockers.push("Provider credential is not configured in Edge Function Secrets");
         if (!service.authorization_verified) blockers.push("Provider authorization has not been verified");
         if (!pricingViable) blockers.push("Customer price must exceed a confirmed provider cost");
-        if (!service.is_enabled) blockers.push("Service is disabled");
+        const enableBlockers = blockers.slice();
         if (!gateway.backendConfigured) blockers.push("Supabase backend credentials are not configured");
         if (!gateway.razorpayConfigured) blockers.push("Razorpay credentials are not configured");
         if (!gateway.dataEncryptionConfigured) blockers.push("Encrypted request/result storage key is missing or too short");
@@ -398,6 +445,7 @@ Deno.serve(async (request: Request) => {
           providerCost: cost,
           marginBeforePaymentFees: cost === null ? null : Number((price - cost).toFixed(2)),
           pricingViable,
+          canEnable: enableBlockers.length === 0 && gatewayReady,
           ready: blockers.length === 0,
           blockers,
         };
