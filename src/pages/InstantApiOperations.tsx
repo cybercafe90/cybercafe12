@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ClipboardList, FileClock, RefreshCw, RotateCcw, Wallet, Search, X, Download } from "lucide-react";
+import { Activity, AlertTriangle, ClipboardList, FileClock, RefreshCw, RotateCcw, Wallet, Search, X, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type Order = {
@@ -27,6 +27,21 @@ type Service = {
   endpoint_url: string | null;
   provider_name: string | null;
 };
+type ServiceDiagnostic = {
+  slug: string;
+  name: string;
+  providerName: string | null;
+  enabled: boolean;
+  authorizationVerified: boolean;
+  endpointApproved: boolean;
+  secretConfigured: boolean;
+  customerPrice: number;
+  providerCost: number | null;
+  marginBeforePaymentFees: number | null;
+  pricingViable: boolean;
+  ready: boolean;
+  blockers: string[];
+};
 type Audit = {
   id: string;
   actor_id: string | null;
@@ -45,6 +60,8 @@ const capturedStatuses = new Set(["paid", "processing", "succeeded", "failed", "
 export default function InstantApiOperations() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [diagnostics, setDiagnostics] = useState<ServiceDiagnostic[]>([]);
+  const [diagnosticsCheckedAt, setDiagnosticsCheckedAt] = useState<string | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -61,7 +78,7 @@ export default function InstantApiOperations() {
     setLoading(true);
     setError("");
     try {
-      const [orderResult, serviceResult, auditResult] = await Promise.all([
+      const [orderResult, serviceResult, auditResult, diagnosticsResult] = await Promise.all([
         supabase.from("instant_api_orders")
           .select("id,service_slug,customer_price,status,provider_cost_at_order,provider_cost_actual,razorpay_order_id,razorpay_payment_id,razorpay_refund_id,refund_status,refund_idempotency_key,paid_at,provider_error_code,created_at,fulfilled_at")
           .order("created_at", { ascending: false }).limit(500),
@@ -72,6 +89,7 @@ export default function InstantApiOperations() {
           .select("id,actor_id,action,entity_type,entity_id,metadata,created_at")
           .or("entity_type.eq.instant_api_orders,entity_type.eq.instant_api_services,entity_type.eq.instant_api_order,entity_type.eq.instant_api_service,entity_type.eq.instant_api")
           .order("created_at", { ascending: false }).limit(200),
+        supabase.functions.invoke("instant-api-gateway", { body: { action: "admin_diagnostics" } }),
       ]);
       const failures: string[] = [];
       if (orderResult.error) {
@@ -91,6 +109,14 @@ export default function InstantApiOperations() {
         setAudit([]);
       } else {
         setAudit((auditResult.data ?? []) as Audit[]);
+      }
+      if (diagnosticsResult.error) {
+        failures.push("Provider preflight: " + diagnosticsResult.error.message);
+        setDiagnostics([]);
+        setDiagnosticsCheckedAt(null);
+      } else {
+        setDiagnostics((diagnosticsResult.data?.services ?? []) as ServiceDiagnostic[]);
+        setDiagnosticsCheckedAt(typeof diagnosticsResult.data?.checkedAt === "string" ? diagnosticsResult.data.checkedAt : null);
       }
       setError(failures.join(" · "));
     } catch (reason) {
@@ -136,7 +162,7 @@ export default function InstantApiOperations() {
     const completed = serviceOrders.filter(order => order.status === "succeeded").length;
     const failed = serviceOrders.filter(order => ["failed", "fulfillment_unknown", "refund_pending"].includes(order.status)).length;
     const latest = serviceOrders[0];
-    const ready = service.is_enabled && service.authorization_verified && Boolean(service.endpoint_url);
+    const ready = diagnostics.find(item => item.slug === service.slug)?.ready ?? false;
     return { service, total: serviceOrders.length, completed, failed, latest, ready };
   });
 
@@ -335,6 +361,24 @@ export default function InstantApiOperations() {
           {!services.length && <tr><td colSpan={8}>No service configuration found.</td></tr>}
         </tbody></table></div>
         <p className="ia-ops-warning"><Activity size={15}/> This panel reports configuration and observed order outcomes, not a live provider ping. A configured service is not proof that the provider is currently reachable.</p>
+      </section>
+
+      <section className="ia-ops-section" id="ia-provider-preflight">
+        <div className="ia-ops-title"><ShieldCheck/><div><h3>Provider Configuration &amp; Preflight</h3><p>Server-side checks for approved endpoint, secret presence, owner authorization and pricing. No provider request or billable test is sent.</p></div></div>
+        <p className="ia-ops-muted">Last checked: {diagnosticsCheckedAt ? stamp(diagnosticsCheckedAt) : "Not available"} · Pricing margin shown here is before Razorpay/payment fees.</p>
+        <div className="ia-ops-table-wrap"><table className="ia-ops-table"><thead><tr><th>Service</th><th>Provider</th><th>Enabled</th><th>Endpoint</th><th>Secret</th><th>Authorization</th><th>Price / cost</th><th>Preflight</th></tr></thead><tbody>
+          {diagnostics.map(item => <tr key={item.slug}>
+            <td>{item.name}</td><td>{item.providerName || "Not set"}</td>
+            <td><span className={"ia-ops-status " + (item.enabled ? "status-succeeded" : "status-payment_pending")}>{item.enabled ? "Enabled" : "Disabled"}</span></td>
+            <td><span className={"ia-ops-status " + (item.endpointApproved ? "status-succeeded" : "status-refund_pending")}>{item.endpointApproved ? "Approved" : "Blocked"}</span></td>
+            <td><span className={"ia-ops-status " + (item.secretConfigured ? "status-succeeded" : "status-refund_pending")}>{item.secretConfigured ? "Present" : "Missing"}</span></td>
+            <td><span className={"ia-ops-status " + (item.authorizationVerified ? "status-succeeded" : "status-refund_pending")}>{item.authorizationVerified ? "Verified" : "Unverified"}</span></td>
+            <td>{inr(item.customerPrice)} / {inr(item.providerCost)}<small>Margin: {inr(item.marginBeforePaymentFees)}</small></td>
+            <td><span className={"ia-ops-status " + (item.ready ? "status-succeeded" : "status-refund_pending")}>{item.ready ? "Ready" : "Blocked"}</span>{item.blockers.length > 0 && <small>{item.blockers.join(" · ")}</small>}</td>
+          </tr>)}
+          {!diagnostics.length && <tr><td colSpan={8}>Preflight diagnostics unavailable. Refresh and verify owner access.</td></tr>}
+        </tbody></table></div>
+        <p className="ia-ops-warning"><AlertTriangle size={15}/> A ready preflight confirms configuration only. It does not guarantee provider uptime, result availability, lawful access or profit after payment fees. Never enable a service solely because its endpoint responds.</p>
       </section>
 
       <section className="ia-ops-section" id="ia-reconciliation">
