@@ -4,7 +4,8 @@ import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
 
 const ORIGINS = new Set(["https://babacybercafe.in", "https://www.babacybercafe.in"]);
-const BASE_HOST = "api.smmtopserver.shop";
+const SMM_BASE_HOST = "api.smmtopserver.shop";
+const DEVLOPER_HOST = "dip.salmacyber.shop";
 const encoder = new TextEncoder();
 
 function cors(request: Request) {
@@ -120,12 +121,18 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "number-details" && !/^\d{10}$/.test(output.mobileNumber.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "driving-licence-hd-pdf" && !/^\d{2}-\d{2}-\d{4}$/.test(output.dob)) throw new Error("Date of birth must be DD-MM-YYYY.");
   if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
-  if (slug === "vahan-to-mobile" && !/^[A-Z0-9 -]{5,15}$/i.test(output.vrn)) throw new Error("Enter a valid vehicle registration number.");
+  if (slug === "vahan-to-mobile") {
+    output.vrn = output.vrn.replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{5,15}$/.test(output.vrn)) throw new Error("Enter a valid vehicle registration number without spaces.");
+  }
   return output;
 }
 async function callProvider(service: Service, input: Record<string, string>) {
   const endpoint = new URL(service.endpoint_url);
-  if (endpoint.protocol !== "https:" || endpoint.hostname !== BASE_HOST || endpoint.username || endpoint.password) throw new Error("Provider endpoint is not on the approved host.");
+  const isDevloPerVahan = service.slug === "vahan-to-mobile" && endpoint.hostname === DEVLOPER_HOST && endpoint.pathname === "/api/v1/vahan_to_mobile.php";
+  const isSmmService = endpoint.hostname === SMM_BASE_HOST;
+  if (endpoint.protocol !== "https:" || (!isSmmService && !isDevloPerVahan) || endpoint.username || endpoint.password || endpoint.hash) throw new Error("Provider endpoint is not on the approved host.");
+  if (service.slug === "vahan-to-mobile" && !isDevloPerVahan) throw new Error("Vahan-to-Mobile must use its explicitly approved DEVLOPER endpoint.");
   if (service.slug === "vehicle-rc-pdf") { endpoint.pathname = "/api/rc-pdf.php"; endpoint.search = ""; endpoint.hash = ""; }
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
@@ -137,7 +144,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     params.set("api_key", apiKey);
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     body = params.toString();
-  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details") {
+  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
@@ -163,7 +170,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   }
   if (result && typeof result === "object") {
     const record = result as Record<string, unknown>;
-    if (record.status !== true) {
+    if (record.success !== true && record.status !== true) {
       const state = typeof record.status === "string" ? record.status.toLowerCase() : "";
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
       if (["pending", "processing", "queued"].includes(state) || /pending|processing|queued|in progress/.test(message)) {
@@ -171,6 +178,18 @@ async function callProvider(service: Service, input: Record<string, string>) {
       }
       return { __provider_failed: true, provider_error: typeof record.message === "string" ? record.message.slice(0, 120) : "Provider did not confirm success." };
     }
+  }
+  if (service.slug === "vahan-to-mobile" && result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    // Do not return provider billing or wallet metadata to customers.
+    return {
+      success: true,
+      status: record.status,
+      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Found",
+      vehicle: typeof record.vehicle === "string" ? record.vehicle : input.vrn,
+      mobile: typeof record.mobile === "string" ? record.mobile : null,
+      application_no: typeof record.application_no === "string" ? record.application_no : null,
+    };
   }
   return result;
 }
