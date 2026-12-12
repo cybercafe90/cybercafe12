@@ -27,6 +27,12 @@ type Service = {
   endpoint_url: string | null;
   provider_name: string | null;
 };
+type GatewayDiagnostics = {
+  backendConfigured: boolean;
+  razorpayConfigured: boolean;
+  dataEncryptionConfigured: boolean;
+  rateLimitConfigured: boolean;
+};
 type ServiceDiagnostic = {
   slug: string;
   name: string;
@@ -61,6 +67,7 @@ export default function InstantApiOperations() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [diagnostics, setDiagnostics] = useState<ServiceDiagnostic[]>([]);
+  const [gatewayDiagnostics, setGatewayDiagnostics] = useState<GatewayDiagnostics | null>(null);
   const [diagnosticsCheckedAt, setDiagnosticsCheckedAt] = useState<string | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -113,9 +120,11 @@ export default function InstantApiOperations() {
       if (diagnosticsResult.error) {
         failures.push("Provider preflight: " + diagnosticsResult.error.message);
         setDiagnostics([]);
+        setGatewayDiagnostics(null);
         setDiagnosticsCheckedAt(null);
       } else {
         setDiagnostics((diagnosticsResult.data?.services ?? []) as ServiceDiagnostic[]);
+        setGatewayDiagnostics((diagnosticsResult.data?.gateway ?? null) as GatewayDiagnostics | null);
         setDiagnosticsCheckedAt(typeof diagnosticsResult.data?.checkedAt === "string" ? diagnosticsResult.data.checkedAt : null);
       }
       setError(failures.join(" · "));
@@ -366,6 +375,12 @@ export default function InstantApiOperations() {
       <section className="ia-ops-section" id="ia-provider-preflight">
         <div className="ia-ops-title"><ShieldCheck/><div><h3>Provider Configuration &amp; Preflight</h3><p>Server-side checks for approved endpoint, secret presence, owner authorization and pricing. No provider request or billable test is sent.</p></div></div>
         <p className="ia-ops-muted">Last checked: {diagnosticsCheckedAt ? stamp(diagnosticsCheckedAt) : "Not available"} · Pricing margin shown here is before Razorpay/payment fees.</p>
+        <div className="ia-ops-stats">
+          <div><small>Supabase backend</small><b>{gatewayDiagnostics?.backendConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Razorpay credentials</small><b>{gatewayDiagnostics?.razorpayConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Data encryption key</small><b>{gatewayDiagnostics?.dataEncryptionConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Rate limiting</small><b>{gatewayDiagnostics?.rateLimitConfigured ? "Configured" : "Blocked"}</b></div>
+        </div>
         <div className="ia-ops-table-wrap"><table className="ia-ops-table"><thead><tr><th>Service</th><th>Provider</th><th>Enabled</th><th>Endpoint</th><th>Secret</th><th>Authorization</th><th>Price / cost</th><th>Preflight</th></tr></thead><tbody>
           {diagnostics.map(item => <tr key={item.slug}>
             <td>{item.name}</td><td>{item.providerName || "Not set"}</td>
