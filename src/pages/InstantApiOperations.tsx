@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ClipboardList, FileClock, RefreshCw, RotateCcw, Wallet, Search, X, Download } from "lucide-react";
+import { Activity, AlertTriangle, ClipboardList, FileClock, RefreshCw, RotateCcw, Wallet, Search, X, Download, ShieldCheck } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type Order = {
@@ -27,6 +27,28 @@ type Service = {
   endpoint_url: string | null;
   provider_name: string | null;
 };
+type GatewayDiagnostics = {
+  backendConfigured: boolean;
+  razorpayConfigured: boolean;
+  dataEncryptionConfigured: boolean;
+  rateLimitConfigured: boolean;
+};
+type ServiceDiagnostic = {
+  slug: string;
+  name: string;
+  providerName: string | null;
+  enabled: boolean;
+  authorizationVerified: boolean;
+  endpointApproved: boolean;
+  secretConfigured: boolean;
+  customerPrice: number;
+  providerCost: number | null;
+  marginBeforePaymentFees: number | null;
+  pricingViable: boolean;
+  canEnable: boolean;
+  ready: boolean;
+  blockers: string[];
+};
 type Audit = {
   id: string;
   actor_id: string | null;
@@ -45,6 +67,9 @@ const capturedStatuses = new Set(["paid", "processing", "succeeded", "failed", "
 export default function InstantApiOperations() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [diagnostics, setDiagnostics] = useState<ServiceDiagnostic[]>([]);
+  const [gatewayDiagnostics, setGatewayDiagnostics] = useState<GatewayDiagnostics | null>(null);
+  const [diagnosticsCheckedAt, setDiagnosticsCheckedAt] = useState<string | null>(null);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,13 +80,16 @@ export default function InstantApiOperations() {
   const [refundBusyId, setRefundBusyId] = useState<string | null>(null);
   const [refundNotice, setRefundNotice] = useState("");
   const [refundError, setRefundError] = useState("");
+  const [serviceBusySlug, setServiceBusySlug] = useState<string | null>(null);
+  const [serviceNotice, setServiceNotice] = useState("");
+  const [serviceError, setServiceError] = useState("");
 
   const refresh = useCallback(async () => {
     if (!supabase) { setError("Supabase is not configured."); setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
-      const [orderResult, serviceResult, auditResult] = await Promise.all([
+      const [orderResult, serviceResult, auditResult, diagnosticsResult] = await Promise.all([
         supabase.from("instant_api_orders")
           .select("id,service_slug,customer_price,status,provider_cost_at_order,provider_cost_actual,razorpay_order_id,razorpay_payment_id,razorpay_refund_id,refund_status,refund_idempotency_key,paid_at,provider_error_code,created_at,fulfilled_at")
           .order("created_at", { ascending: false }).limit(500),
@@ -72,6 +100,7 @@ export default function InstantApiOperations() {
           .select("id,actor_id,action,entity_type,entity_id,metadata,created_at")
           .or("entity_type.eq.instant_api_orders,entity_type.eq.instant_api_services,entity_type.eq.instant_api_order,entity_type.eq.instant_api_service,entity_type.eq.instant_api")
           .order("created_at", { ascending: false }).limit(200),
+        supabase.functions.invoke("instant-api-gateway", { body: { action: "admin_diagnostics" } }),
       ]);
       const failures: string[] = [];
       if (orderResult.error) {
@@ -91,6 +120,16 @@ export default function InstantApiOperations() {
         setAudit([]);
       } else {
         setAudit((auditResult.data ?? []) as Audit[]);
+      }
+      if (diagnosticsResult.error) {
+        failures.push("Provider preflight: " + diagnosticsResult.error.message);
+        setDiagnostics([]);
+        setGatewayDiagnostics(null);
+        setDiagnosticsCheckedAt(null);
+      } else {
+        setDiagnostics((diagnosticsResult.data?.services ?? []) as ServiceDiagnostic[]);
+        setGatewayDiagnostics((diagnosticsResult.data?.gateway ?? null) as GatewayDiagnostics | null);
+        setDiagnosticsCheckedAt(typeof diagnosticsResult.data?.checkedAt === "string" ? diagnosticsResult.data.checkedAt : null);
       }
       setError(failures.join(" · "));
     } catch (reason) {
@@ -136,7 +175,7 @@ export default function InstantApiOperations() {
     const completed = serviceOrders.filter(order => order.status === "succeeded").length;
     const failed = serviceOrders.filter(order => ["failed", "fulfillment_unknown", "refund_pending"].includes(order.status)).length;
     const latest = serviceOrders[0];
-    const ready = service.is_enabled && service.authorization_verified && Boolean(service.endpoint_url);
+    const ready = diagnostics.find(item => item.slug === service.slug)?.ready ?? false;
     return { service, total: serviceOrders.length, completed, failed, latest, ready };
   });
 
@@ -194,6 +233,37 @@ export default function InstantApiOperations() {
       await refresh();
     } finally {
       setRefundBusyId(null);
+    }
+  }
+
+  async function setServiceEnabled(item: ServiceDiagnostic, enabled: boolean) {
+    if (!supabase || serviceBusySlug) return;
+    if (enabled && !item.canEnable) {
+      setServiceError("This service is blocked by one or more provider, authorization, credential, payment or pricing checks.");
+      return;
+    }
+    const approved = window.confirm(
+      enabled
+        ? `Enable ${item.name} for customer checkout? The server will re-check every safety condition before activation.`
+        : `Disable ${item.name} immediately for new customer checkouts? Existing orders will remain unchanged.`
+    );
+    if (!approved) return;
+    setServiceBusySlug(item.slug);
+    setServiceError("");
+    setServiceNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("instant-api-gateway", {
+        body: { action: "admin_set_service_enabled", serviceSlug: item.slug, enabled },
+      });
+      if (invokeError) throw new Error(invokeError.message || "Service configuration update was rejected.");
+      if (!data || data.error || data.success !== true) throw new Error(String(data?.error || "Service configuration update was not confirmed."));
+      setServiceNotice(`${item.name} is now ${enabled ? "enabled" : "disabled"} for new customer orders.`);
+      await refresh();
+    } catch (reason) {
+      setServiceError(reason instanceof Error ? reason.message : "Service configuration could not be updated.");
+      await refresh();
+    } finally {
+      setServiceBusySlug(null);
     }
   }
 
@@ -335,6 +405,33 @@ export default function InstantApiOperations() {
           {!services.length && <tr><td colSpan={8}>No service configuration found.</td></tr>}
         </tbody></table></div>
         <p className="ia-ops-warning"><Activity size={15}/> This panel reports configuration and observed order outcomes, not a live provider ping. A configured service is not proof that the provider is currently reachable.</p>
+      </section>
+
+      <section className="ia-ops-section" id="ia-provider-preflight">
+        <div className="ia-ops-title"><ShieldCheck/><div><h3>Provider Configuration &amp; Preflight</h3><p>Server-side checks for approved endpoint, secret presence, owner authorization and pricing. No provider request or billable test is sent.</p></div></div>
+        <p className="ia-ops-muted">Last checked: {diagnosticsCheckedAt ? stamp(diagnosticsCheckedAt) : "Not available"} · Pricing margin shown here is before Razorpay/payment fees. Provider URLs and credential names are fixed by the server allowlist, not editable in the browser.</p>
+        {serviceError && <div className="ia-alert ia-error" role="alert"><AlertTriangle size={16}/>{serviceError}</div>}
+        {serviceNotice && <div className="ia-alert ia-success" role="status">{serviceNotice}</div>}
+        <div className="ia-ops-stats">
+          <div><small>Supabase backend</small><b>{gatewayDiagnostics?.backendConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Razorpay credentials</small><b>{gatewayDiagnostics?.razorpayConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Data encryption key</small><b>{gatewayDiagnostics?.dataEncryptionConfigured ? "Configured" : "Blocked"}</b></div>
+          <div><small>Rate limiting</small><b>{gatewayDiagnostics?.rateLimitConfigured ? "Configured" : "Blocked"}</b></div>
+        </div>
+        <div className="ia-ops-table-wrap"><table className="ia-ops-table"><thead><tr><th>Service</th><th>Provider</th><th>Enabled</th><th>Endpoint</th><th>Secret</th><th>Authorization</th><th>Price / cost</th><th>Preflight</th><th>Control</th></tr></thead><tbody>
+          {diagnostics.map(item => <tr key={item.slug}>
+            <td>{item.name}</td><td>{item.providerName || "Not set"}</td>
+            <td><span className={"ia-ops-status " + (item.enabled ? "status-succeeded" : "status-payment_pending")}>{item.enabled ? "Enabled" : "Disabled"}</span></td>
+            <td><span className={"ia-ops-status " + (item.endpointApproved ? "status-succeeded" : "status-refund_pending")}>{item.endpointApproved ? "Approved" : "Blocked"}</span></td>
+            <td><span className={"ia-ops-status " + (item.secretConfigured ? "status-succeeded" : "status-refund_pending")}>{item.secretConfigured ? "Present" : "Missing"}</span></td>
+            <td><span className={"ia-ops-status " + (item.authorizationVerified ? "status-succeeded" : "status-refund_pending")}>{item.authorizationVerified ? "Verified" : "Unverified"}</span></td>
+            <td>{inr(item.customerPrice)} / {inr(item.providerCost)}<small>Margin: {inr(item.marginBeforePaymentFees)}</small></td>
+            <td><span className={"ia-ops-status " + (item.ready ? "status-succeeded" : "status-refund_pending")}>{item.ready ? "Ready" : "Blocked"}</span>{item.blockers.length > 0 && <small>{item.blockers.join(" · ")}</small>}</td>
+            <td><button className="ia-button ia-button-muted" type="button" onClick={() => void setServiceEnabled(item, !item.enabled)} disabled={serviceBusySlug !== null || (!item.enabled && !item.canEnable)}>{serviceBusySlug === item.slug ? "Saving…" : item.enabled ? "Disable" : item.canEnable ? "Enable" : "Blocked"}</button></td>
+          </tr>)}
+          {!diagnostics.length && <tr><td colSpan={9}>Preflight diagnostics unavailable. Refresh and verify owner access.</td></tr>}
+        </tbody></table></div>
+        <p className="ia-ops-warning"><AlertTriangle size={15}/> A ready preflight confirms configuration only. It does not guarantee provider uptime, result availability, lawful access or profit after payment fees. Never enable a service solely because its endpoint responds.</p>
       </section>
 
       <section className="ia-ops-section" id="ia-reconciliation">

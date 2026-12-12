@@ -41,6 +41,8 @@
     "wrangler": "^4.156.1"
   },
   "overrides": {
-    "minimatch": "11.0.1"
+    "cross-spawn": "7.1.2",
+    "minimatch": "11.0.12",
+    "ws": "8.23.0"
   }
 }

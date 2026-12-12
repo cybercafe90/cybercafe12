@@ -4,7 +4,8 @@ import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
 
 const ORIGINS = new Set(["https://babacybercafe.in", "https://www.babacybercafe.in"]);
-const BASE_HOST = "api.smmtopserver.shop";
+const SMM_BASE_HOST = "api.smmtopserver.shop";
+const DEVLOPER_HOST = "dip.salmacyber.shop";
 const encoder = new TextEncoder();
 
 function cors(request: Request) {
@@ -94,7 +95,40 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
   if (!response.ok) throw new Error("Razorpay request failed with status " + response.status);
   return json;
 }
-type Service = { slug: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
+type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
+
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" {
+  let endpoint: URL;
+  try { endpoint = new URL(service.endpoint_url); }
+  catch { throw new Error("Provider endpoint is invalid."); }
+  if (endpoint.protocol !== "https:" || endpoint.port || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error("Provider endpoint is not a valid approved HTTPS endpoint.");
+  }
+  if (endpoint.hostname === DEVLOPER_HOST) {
+    if (service.slug === "vahan-to-mobile" &&
+        endpoint.pathname === "/api/v1/vahan_to_mobile.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-vahan";
+    throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
+  }
+  if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
+  const paths: Record<string, { path: string; method: string; secret: string }> = {
+    "voter-mobile-link": { path: "/api/voter-mobile-link.php", method: "POST", secret: "INSTANT_API_VOTER_MOBILE_LINK_KEY" },
+    "aadhaar-to-pan": { path: "/api/aadhaar-to-pan.php", method: "GET", secret: "INSTANT_API_AADHAAR_TO_PAN_KEY" },
+    "pan-verification": { path: "/api/pan-verification.php", method: "GET", secret: "INSTANT_API_PAN_VERIFICATION_KEY" },
+    "vehicle-rc-pdf": { path: "/api/rc-pdf.php", method: "GET", secret: "INSTANT_API_VEHICLE_RC_PDF_KEY" },
+    "number-details": { path: "/api/number-details.php", method: "GET", secret: "INSTANT_API_NUMBER_DETAILS_KEY" },
+    "driving-licence-hd-pdf": { path: "/api/dl-hd-pdf.php", method: "GET", secret: "INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY" },
+    "voter-status": { path: "/api/voter-status.php", method: "GET", secret: "INSTANT_API_VOTER_STATUS_KEY" },
+  };
+  const expected = paths[service.slug];
+  if (!expected || endpoint.pathname !== expected.path ||
+      service.http_method.toUpperCase() !== expected.method ||
+      service.api_key_secret_name !== expected.secret) {
+    throw new Error("Provider endpoint, method, or credential name does not match the verified service contract.");
+  }
+  return "smm";
+}
 function validateInput(slug: string, input: Record<string, unknown>) {
   const fields: Record<string, string[]> = {
     "voter-mobile-link": ["epic_no", "mobile_no"],
@@ -120,13 +154,15 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "number-details" && !/^\d{10}$/.test(output.mobileNumber.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "driving-licence-hd-pdf" && !/^\d{2}-\d{2}-\d{4}$/.test(output.dob)) throw new Error("Date of birth must be DD-MM-YYYY.");
   if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
-  if (slug === "vahan-to-mobile" && !/^[A-Z0-9 -]{5,15}$/i.test(output.vrn)) throw new Error("Enter a valid vehicle registration number.");
+  if (slug === "vahan-to-mobile") {
+    output.vrn = output.vrn.replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z0-9]{5,15}$/.test(output.vrn)) throw new Error("Enter a valid vehicle registration number without spaces.");
+  }
   return output;
 }
 async function callProvider(service: Service, input: Record<string, string>) {
+  assertProviderConfiguration(service);
   const endpoint = new URL(service.endpoint_url);
-  if (endpoint.protocol !== "https:" || endpoint.hostname !== BASE_HOST || endpoint.username || endpoint.password) throw new Error("Provider endpoint is not on the approved host.");
-  if (service.slug === "vehicle-rc-pdf") { endpoint.pathname = "/api/rc-pdf.php"; endpoint.search = ""; endpoint.hash = ""; }
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
   const params = new URLSearchParams(input);
@@ -137,7 +173,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     params.set("api_key", apiKey);
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     body = params.toString();
-  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details") {
+  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
@@ -163,7 +199,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   }
   if (result && typeof result === "object") {
     const record = result as Record<string, unknown>;
-    if (record.status !== true) {
+    if (record.success !== true && record.status !== true) {
       const state = typeof record.status === "string" ? record.status.toLowerCase() : "";
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
       if (["pending", "processing", "queued"].includes(state) || /pending|processing|queued|in progress/.test(message)) {
@@ -172,13 +208,46 @@ async function callProvider(service: Service, input: Record<string, string>) {
       return { __provider_failed: true, provider_error: typeof record.message === "string" ? record.message.slice(0, 120) : "Provider did not confirm success." };
     }
   }
+  if (service.slug === "vahan-to-mobile" && result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    // Do not return provider billing or wallet metadata to customers.
+    return {
+      success: true,
+      status: record.status,
+      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Found",
+      vehicle: typeof record.vehicle === "string" ? record.vehicle : input.vrn,
+      mobile: typeof record.mobile === "string" ? record.mobile : null,
+      application_no: typeof record.application_no === "string" ? record.application_no : null,
+    };
+  }
   return result;
 }
 type InstantOrder = { id: string; service_slug: string; request_ciphertext: string; status: string; customer_price: number; razorpay_payment_id?: string | null };
 async function fulfill(admin: ReturnType<typeof client>, order: InstantOrder) {
+  if (order.status !== "paid") {
+    const { data: latest } = await admin.from("instant_api_orders").select("status").eq("id", order.id).maybeSingle();
+    return { status: latest?.status || order.status };
+  }
+  const failBeforeProvider = async (code: string) => {
+    const { data: failed, error } = await admin.from("instant_api_orders")
+      .update({ status: "failed", provider_error_code: code })
+      .eq("id", order.id).eq("status", "paid").select("id").maybeSingle();
+    if (error) throw error;
+    if (!failed) {
+      const { data: latest } = await admin.from("instant_api_orders").select("status").eq("id", order.id).maybeSingle();
+      return { status: latest?.status || "processing" };
+    }
+    return { status: "failed", message: "Your payment is recorded, but the request could not be started. Support will reconcile this order. Do not pay again." };
+  };
   const { data: service, error: serviceError } = await admin.from("instant_api_services").select("*").eq("slug", order.service_slug).maybeSingle();
-  if (serviceError || !service || !service.is_enabled || !service.authorization_verified) throw new Error("Service is not authorised for fulfilment.");
-  const stored = await decrypt(order.request_ciphertext) as { providerInput: Record<string, string> };
+  if (serviceError) return await failBeforeProvider("service_config_lookup_failed");
+  if (!service || !service.is_enabled || !service.authorization_verified) return await failBeforeProvider("service_not_authorized_at_fulfilment");
+  try { assertProviderConfiguration(service as Service); }
+  catch { return await failBeforeProvider("provider_contract_not_approved"); }
+  if (!Deno.env.get(service.api_key_secret_name)) return await failBeforeProvider("provider_credential_missing");
+  let stored: { providerInput: Record<string, string> };
+  try { stored = await decrypt(order.request_ciphertext) as { providerInput: Record<string, string> }; }
+  catch { return await failBeforeProvider("request_decryption_failed"); }
   const { data: claimed, error: claimError } = await admin.from("instant_api_orders").update({ status: "processing" }).eq("id", order.id).eq("status", "paid").select("id").maybeSingle();
   if (claimError) throw claimError;
   if (!claimed) {
@@ -302,6 +371,116 @@ Deno.serve(async (request: Request) => {
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
+    if (action === "admin_set_service_enabled") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
+      if (!/^[a-z0-9-]{2,64}$/.test(slug) || typeof body.enabled !== "boolean") {
+        return reply(request, { error: "A valid service and enabled state are required." }, 400);
+      }
+      const { data: service, error: serviceError } = await admin.from("instant_api_services")
+        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .eq("slug", slug).maybeSingle();
+      if (serviceError) throw serviceError;
+      if (!service) return reply(request, { error: "Service not found." }, 404);
+      if (body.enabled === true) {
+        try { assertProviderConfiguration(service as Service); }
+        catch { return reply(request, { error: "This provider endpoint or protocol is not approved. The service remains disabled." }, 409); }
+        if (!service.authorization_verified) return reply(request, { error: "Provider authorization is not verified. The service remains disabled." }, 409);
+        if (!Deno.env.get(service.api_key_secret_name)) return reply(request, { error: "Provider credential is missing from Edge Function Secrets. The service remains disabled." }, 409);
+        if (service.provider_cost == null || Number(service.customer_price) <= Number(service.provider_cost)) {
+          return reply(request, { error: "Customer price must exceed a confirmed provider cost. The service remains disabled." }, 409);
+        }
+        if (!Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || !Deno.env.get("SUPABASE_ANON_KEY") ||
+            !Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET") ||
+            (Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length < 32 ||
+            !Deno.env.get("TRACK_RATE_SECRET")) {
+          return reply(request, { error: "The payment, encryption, backend or rate-limit configuration is incomplete. The service remains disabled." }, 409);
+        }
+      }
+      const { data: updated, error: updateError } = await admin.from("instant_api_services")
+        .update({ is_enabled: body.enabled })
+        .eq("slug", slug)
+        .select("slug,is_enabled")
+        .single();
+      if (updateError) throw updateError;
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id,
+        action: body.enabled ? "instant_api_service_enabled" : "instant_api_service_disabled",
+        entity_type: "instant_api_services",
+        entity_id: slug,
+        metadata: { enabled: body.enabled },
+      });
+      return reply(request, { success: true, service: updated });
+    }
+
+    if (action === "admin_diagnostics") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const { data: rows, error } = await admin.from("instant_api_services")
+        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .order("sort_order");
+      if (error) throw error;
+      const gateway = {
+        backendConfigured: Boolean(Deno.env.get("SUPABASE_URL") && Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") && Deno.env.get("SUPABASE_ANON_KEY")),
+        razorpayConfigured: Boolean(Deno.env.get("RAZORPAY_KEY_ID") && Deno.env.get("RAZORPAY_KEY_SECRET")),
+        dataEncryptionConfigured: Boolean((Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length >= 32),
+        rateLimitConfigured: Boolean(Deno.env.get("TRACK_RATE_SECRET")),
+      };
+      const gatewayReady = gateway.backendConfigured && gateway.razorpayConfigured &&
+        gateway.dataEncryptionConfigured && gateway.rateLimitConfigured;
+      const services = (rows ?? []).map((service: Service & { name: string }) => {
+        let endpointApproved = false;
+        try { assertProviderConfiguration(service); endpointApproved = true; } catch { /* fail closed */ }
+        const secretConfigured = Boolean(Deno.env.get(service.api_key_secret_name));
+        const price = Number(service.customer_price);
+        const cost = service.provider_cost == null ? null : Number(service.provider_cost);
+        const pricingViable = cost !== null && Number.isFinite(price) && Number.isFinite(cost) && price > cost;
+        const blockers: string[] = [];
+        if (!endpointApproved) blockers.push("Provider endpoint or protocol is not on the approved allowlist");
+        if (!secretConfigured) blockers.push("Provider credential is not configured in Edge Function Secrets");
+        if (!service.authorization_verified) blockers.push("Provider authorization has not been verified");
+        if (!pricingViable) blockers.push("Customer price must exceed a confirmed provider cost");
+        const enableBlockers = blockers.slice();
+        if (!service.is_enabled) blockers.push("Service is disabled");
+        if (!gateway.backendConfigured) blockers.push("Supabase backend credentials are not configured");
+        if (!gateway.razorpayConfigured) blockers.push("Razorpay credentials are not configured");
+        if (!gateway.dataEncryptionConfigured) blockers.push("Encrypted request/result storage key is missing or too short");
+        if (!gateway.rateLimitConfigured) blockers.push("Rate-limit secret is not configured");
+        return {
+          slug: service.slug,
+          name: service.name,
+          providerName: service.provider_name,
+          enabled: service.is_enabled,
+          authorizationVerified: service.authorization_verified,
+          endpointApproved,
+          secretConfigured,
+          customerPrice: price,
+          providerCost: cost,
+          marginBeforePaymentFees: cost === null ? null : Number((price - cost).toFixed(2)),
+          pricingViable,
+          canEnable: enableBlockers.length === 0 && gatewayReady,
+          ready: blockers.length === 0,
+          blockers,
+        };
+      });
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id,
+        action: "instant_api_diagnostics_viewed",
+        entity_type: "instant_api_services",
+        metadata: { service_count: services.length, ready_count: services.filter((item: { ready: boolean }) => item.ready).length },
+      });
+      return reply(request, { services, gateway, gatewayReady, checkedAt: new Date().toISOString(), liveProviderPingPerformed: false });
+    }
+
     if (action === "admin_refund") {
       let actor;
       try { actor = await verifyOwner(request, admin); }
@@ -394,8 +573,20 @@ Deno.serve(async (request: Request) => {
       const { data: service, error } = await admin.from("instant_api_services").select("*").eq("slug", slug).eq("is_enabled", true).eq("authorization_verified", true).maybeSingle();
       if (error) throw error;
       if (!service) return reply(request, { error: "This service is not currently available." }, 409);
+      try {
+        assertProviderConfiguration(service as Service);
+      } catch {
+        // Fail before creating a Razorpay order. Customers must never pay for
+        // an endpoint, method, or authentication contract that is not verified.
+        return reply(request, { error: "This service is temporarily unavailable while its provider connection is being verified. No payment has been taken." }, 409);
+      }
       const secret = Deno.env.get(service.api_key_secret_name);
       if (!secret) return reply(request, { error: "Service credentials are not configured. Please contact support." }, 503);
+      const customerPrice = Number(service.customer_price);
+      const providerCost = service.provider_cost == null ? null : Number(service.provider_cost);
+      if (providerCost === null || !Number.isFinite(customerPrice) || !Number.isFinite(providerCost) || customerPrice <= providerCost) {
+        return reply(request, { error: "This service is temporarily unavailable while its provider cost and customer price are being verified. No payment has been taken." }, 409);
+      }
       if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
       const idem = request.headers.get("x-idempotency-key") || body.idempotencyKey;
       if (typeof idem !== "string" || idem.length < 16 || idem.length > 128) return reply(request, { error: "A valid idempotency key is required." }, 400);
