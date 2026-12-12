@@ -2,7 +2,7 @@ name: Dependency security audit
 
 on:
   push:
-    branches: [dependency-audit-review-20261107]
+    branches: [dependency-audit-review-20261107, feature/learner-licence-pdf-catalogue]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -19,12 +19,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Regenerate lockfile with patched dependency overrides
+        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
-      - name: Pin vulnerable dev-tool transitive dependency to patched minimatch
-        run: |
-          npm pkg set "overrides.minimatch=11.0.1"
-          npm install --package-lock-only --ignore-scripts
-          npm ci
       - name: Require a clean full dependency audit
         run: npm audit
       - run: npm audit --omit=dev
@@ -34,15 +31,15 @@ jobs:
       - run: npm run test:e2e
       - run: npm run test:edge
       - run: npm run check:edge
-      - name: Commit tested dependency remediation to this branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dependency-audit-review-20261107'
+      - name: Commit tested dependency lockfile remediation to this branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/learner-licence-pdf-catalogue'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
+          git add package-lock.json
           if ! git diff --cached --quiet; then
-            git commit -m "Pin patched minimatch for development tooling"
-            git push origin HEAD:dependency-audit-review-20261107
+            git commit -m "Update lockfile to patched dependency versions"
+            git push origin HEAD:feature/learner-licence-pdf-catalogue
           else
-            echo "No dependency changes to commit."
+            echo "No dependency lockfile changes."
           fi
