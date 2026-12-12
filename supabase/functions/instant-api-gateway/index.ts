@@ -361,6 +361,14 @@ Deno.serve(async (request: Request) => {
         .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
         .order("sort_order");
       if (error) throw error;
+      const gateway = {
+        backendConfigured: Boolean(Deno.env.get("SUPABASE_URL") && Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")),
+        razorpayConfigured: Boolean(Deno.env.get("RAZORPAY_KEY_ID") && Deno.env.get("RAZORPAY_KEY_SECRET")),
+        dataEncryptionConfigured: Boolean((Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length >= 32),
+        rateLimitConfigured: Boolean(Deno.env.get("TRACK_RATE_SECRET")),
+      };
+      const gatewayReady = gateway.backendConfigured && gateway.razorpayConfigured &&
+        gateway.dataEncryptionConfigured && gateway.rateLimitConfigured;
       const services = (rows ?? []).map((service: Service & { name: string }) => {
         let endpointApproved = false;
         try { assertProviderConfiguration(service); endpointApproved = true; } catch { /* fail closed */ }
@@ -374,6 +382,10 @@ Deno.serve(async (request: Request) => {
         if (!service.authorization_verified) blockers.push("Provider authorization has not been verified");
         if (!pricingViable) blockers.push("Customer price must exceed a confirmed provider cost");
         if (!service.is_enabled) blockers.push("Service is disabled");
+        if (!gateway.backendConfigured) blockers.push("Supabase backend credentials are not configured");
+        if (!gateway.razorpayConfigured) blockers.push("Razorpay credentials are not configured");
+        if (!gateway.dataEncryptionConfigured) blockers.push("Encrypted request/result storage key is missing or too short");
+        if (!gateway.rateLimitConfigured) blockers.push("Rate-limit secret is not configured");
         return {
           slug: service.slug,
           name: service.name,
@@ -396,7 +408,7 @@ Deno.serve(async (request: Request) => {
         entity_type: "instant_api_services",
         metadata: { service_count: services.length, ready_count: services.filter((item: { ready: boolean }) => item.ready).length },
       });
-      return reply(request, { services, checkedAt: new Date().toISOString(), liveProviderPingPerformed: false });
+      return reply(request, { services, gateway, gatewayReady, checkedAt: new Date().toISOString(), liveProviderPingPerformed: false });
     }
 
     if (action === "admin_refund") {
