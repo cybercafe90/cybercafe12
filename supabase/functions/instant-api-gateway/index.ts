@@ -112,18 +112,20 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
   if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
-  const paths: Record<string, { path: string; method: string }> = {
-    "voter-mobile-link": { path: "/api/voter-mobile-link.php", method: "POST" },
-    "aadhaar-to-pan": { path: "/api/aadhaar-to-pan.php", method: "GET" },
-    "pan-verification": { path: "/api/pan-verification.php", method: "GET" },
-    "vehicle-rc-pdf": { path: "/api/rc-pdf.php", method: "GET" },
-    "number-details": { path: "/api/number-details.php", method: "GET" },
-    "driving-licence-hd-pdf": { path: "/api/dl-hd-pdf.php", method: "GET" },
-    "voter-status": { path: "/api/voter-status.php", method: "GET" },
+  const paths: Record<string, { path: string; method: string; secret: string }> = {
+    "voter-mobile-link": { path: "/api/voter-mobile-link.php", method: "POST", secret: "INSTANT_API_VOTER_MOBILE_LINK_KEY" },
+    "aadhaar-to-pan": { path: "/api/aadhaar-to-pan.php", method: "GET", secret: "INSTANT_API_AADHAAR_TO_PAN_KEY" },
+    "pan-verification": { path: "/api/pan-verification.php", method: "GET", secret: "INSTANT_API_PAN_VERIFICATION_KEY" },
+    "vehicle-rc-pdf": { path: "/api/rc-pdf.php", method: "GET", secret: "INSTANT_API_VEHICLE_RC_PDF_KEY" },
+    "number-details": { path: "/api/number-details.php", method: "GET", secret: "INSTANT_API_NUMBER_DETAILS_KEY" },
+    "driving-licence-hd-pdf": { path: "/api/dl-hd-pdf.php", method: "GET", secret: "INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY" },
+    "voter-status": { path: "/api/voter-status.php", method: "GET", secret: "INSTANT_API_VOTER_STATUS_KEY" },
   };
   const expected = paths[service.slug];
-  if (!expected || endpoint.pathname !== expected.path || service.http_method.toUpperCase() !== expected.method) {
-    throw new Error("Provider endpoint or method does not match the verified service contract.");
+  if (!expected || endpoint.pathname !== expected.path ||
+      service.http_method.toUpperCase() !== expected.method ||
+      service.api_key_secret_name !== expected.secret) {
+    throw new Error("Provider endpoint, method, or credential name does not match the verified service contract.");
   }
   return "smm";
 }
