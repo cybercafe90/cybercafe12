@@ -374,7 +374,7 @@ Deno.serve(async (request: Request) => {
         if (service.provider_cost == null || Number(service.customer_price) <= Number(service.provider_cost)) {
           return reply(request, { error: "Customer price must exceed a confirmed provider cost. The service remains disabled." }, 409);
         }
-        if (!Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ||
+        if (!Deno.env.get("SUPABASE_URL") || !Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || !Deno.env.get("SUPABASE_ANON_KEY") ||
             !Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET") ||
             (Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length < 32 ||
             !Deno.env.get("TRACK_RATE_SECRET")) {
@@ -409,7 +409,7 @@ Deno.serve(async (request: Request) => {
         .order("sort_order");
       if (error) throw error;
       const gateway = {
-        backendConfigured: Boolean(Deno.env.get("SUPABASE_URL") && Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")),
+        backendConfigured: Boolean(Deno.env.get("SUPABASE_URL") && Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") && Deno.env.get("SUPABASE_ANON_KEY")),
         razorpayConfigured: Boolean(Deno.env.get("RAZORPAY_KEY_ID") && Deno.env.get("RAZORPAY_KEY_SECRET")),
         dataEncryptionConfigured: Boolean((Deno.env.get("INSTANT_API_DATA_ENCRYPTION_KEY") || "").length >= 32),
         rateLimitConfigured: Boolean(Deno.env.get("TRACK_RATE_SECRET")),
