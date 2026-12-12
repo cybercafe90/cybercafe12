@@ -182,6 +182,12 @@ export default function InstantApiCustomerPortal() {
             if (verified.status === "succeeded") {
               const fetched = await callFunction<GatewayResult>("instant-api-gateway", { action: "retrieve_order", orderId: created.orderId, retrievalToken: created.retrievalToken });
               setResult(fetched.result ?? null);
+            } else if (verified.status === "failed") {
+              setNotice("Your payment was recorded, but the request could not be started. Support must reconcile the refund. Do not pay again.");
+            } else if (verified.status === "fulfillment_unknown") {
+              setNotice("Your payment is recorded, but provider completion is unconfirmed. Do not pay again; support will reconcile this order.");
+            } else if (verified.status === "refund_pending") {
+              setNotice("Your payment is under refund reconciliation. Do not pay again.");
             } else setNotice("Payment was verified. Your request is being checked; keep your order reference.");
           } catch (reason) {
             setError(reason instanceof Error ? reason.message : "Payment verification is pending. Do not pay again.");
@@ -234,6 +240,7 @@ export default function InstantApiCustomerPortal() {
       }
       else if (tracked.status === "fulfillment_unknown") setNotice("Provider confirmation is pending. Do not pay again; contact support with your order reference.");
       else if (tracked.status === "refund_pending") setNotice("Refund reconciliation is in progress. Do not pay again.");
+      else if (tracked.status === "failed") setNotice("Your payment was recorded, but the request could not be started. Support must reconcile the refund. Do not pay again.");
       else if (tracked.status === "refunded") setNotice("Your refund has been confirmed.");
       else setNotice("Your order is still processing. No additional payment is required.");
     } catch {
