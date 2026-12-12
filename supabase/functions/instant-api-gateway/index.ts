@@ -429,6 +429,7 @@ Deno.serve(async (request: Request) => {
         if (!service.authorization_verified) blockers.push("Provider authorization has not been verified");
         if (!pricingViable) blockers.push("Customer price must exceed a confirmed provider cost");
         const enableBlockers = blockers.slice();
+        if (!service.is_enabled) blockers.push("Service is disabled");
         if (!gateway.backendConfigured) blockers.push("Supabase backend credentials are not configured");
         if (!gateway.razorpayConfigured) blockers.push("Razorpay credentials are not configured");
         if (!gateway.dataEncryptionConfigured) blockers.push("Encrypted request/result storage key is missing or too short");
