@@ -224,9 +224,30 @@ async function callProvider(service: Service, input: Record<string, string>) {
 }
 type InstantOrder = { id: string; service_slug: string; request_ciphertext: string; status: string; customer_price: number; razorpay_payment_id?: string | null };
 async function fulfill(admin: ReturnType<typeof client>, order: InstantOrder) {
+  if (order.status !== "paid") {
+    const { data: latest } = await admin.from("instant_api_orders").select("status").eq("id", order.id).maybeSingle();
+    return { status: latest?.status || order.status };
+  }
+  const failBeforeProvider = async (code: string) => {
+    const { data: failed, error } = await admin.from("instant_api_orders")
+      .update({ status: "failed", provider_error_code: code })
+      .eq("id", order.id).eq("status", "paid").select("id").maybeSingle();
+    if (error) throw error;
+    if (!failed) {
+      const { data: latest } = await admin.from("instant_api_orders").select("status").eq("id", order.id).maybeSingle();
+      return { status: latest?.status || "processing" };
+    }
+    return { status: "failed", message: "Your payment is recorded, but the request could not be started. Support will reconcile this order. Do not pay again." };
+  };
   const { data: service, error: serviceError } = await admin.from("instant_api_services").select("*").eq("slug", order.service_slug).maybeSingle();
-  if (serviceError || !service || !service.is_enabled || !service.authorization_verified) throw new Error("Service is not authorised for fulfilment.");
-  const stored = await decrypt(order.request_ciphertext) as { providerInput: Record<string, string> };
+  if (serviceError) return await failBeforeProvider("service_config_lookup_failed");
+  if (!service || !service.is_enabled || !service.authorization_verified) return await failBeforeProvider("service_not_authorized_at_fulfilment");
+  try { assertProviderConfiguration(service as Service); }
+  catch { return await failBeforeProvider("provider_contract_not_approved"); }
+  if (!Deno.env.get(service.api_key_secret_name)) return await failBeforeProvider("provider_credential_missing");
+  let stored: { providerInput: Record<string, string> };
+  try { stored = await decrypt(order.request_ciphertext) as { providerInput: Record<string, string> }; }
+  catch { return await failBeforeProvider("request_decryption_failed"); }
   const { data: claimed, error: claimError } = await admin.from("instant_api_orders").update({ status: "processing" }).eq("id", order.id).eq("status", "paid").select("id").maybeSingle();
   if (claimError) throw claimError;
   if (!claimed) {
@@ -561,6 +582,11 @@ Deno.serve(async (request: Request) => {
       }
       const secret = Deno.env.get(service.api_key_secret_name);
       if (!secret) return reply(request, { error: "Service credentials are not configured. Please contact support." }, 503);
+      const customerPrice = Number(service.customer_price);
+      const providerCost = service.provider_cost == null ? null : Number(service.provider_cost);
+      if (providerCost === null || !Number.isFinite(customerPrice) || !Number.isFinite(providerCost) || customerPrice <= providerCost) {
+        return reply(request, { error: "This service is temporarily unavailable while its provider cost and customer price are being verified. No payment has been taken." }, 409);
+      }
       if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
       const idem = request.headers.get("x-idempotency-key") || body.idempotencyKey;
       if (typeof idem !== "string" || idem.length < 16 || idem.length > 128) return reply(request, { error: "A valid idempotency key is required." }, 400);
