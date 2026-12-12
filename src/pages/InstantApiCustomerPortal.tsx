@@ -209,13 +209,29 @@ export default function InstantApiCustomerPortal() {
     if (!activeOrder) return;
     setBusy(true);
     try {
-      const tracked = await callFunction<GatewayResult>("instant-api-gateway", {
-        action: "retrieve_order",
-        orderId: activeOrder.orderId,
-        retrievalToken: activeOrder.retrievalToken,
-      });
+      const tracked = orderStatus === "payment_verification_pending"
+        ? await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "verify_payment",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+            razorpayOrderId: activeOrder.razorpayOrderId,
+            razorpayPaymentId: activeOrder.razorpayPaymentId,
+            razorpaySignature: activeOrder.razorpaySignature,
+          })
+        : await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "retrieve_order",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+          });
       setOrderStatus(tracked.status || "processing");
-      if (tracked.status === "succeeded") setResult(tracked.result ?? null);
+      if (tracked.status === "succeeded") {
+        const completed = tracked.result !== undefined ? tracked : await callFunction<GatewayResult>("instant-api-gateway", {
+          action: "retrieve_order",
+          orderId: activeOrder.orderId,
+          retrievalToken: activeOrder.retrievalToken,
+        });
+        setResult(completed.result ?? null);
+      }
       else if (tracked.status === "fulfillment_unknown") setNotice("Provider confirmation is pending. Do not pay again; contact support with your order reference.");
       else if (tracked.status === "refund_pending") setNotice("Refund reconciliation is in progress. Do not pay again.");
       else if (tracked.status === "refunded") setNotice("Your refund has been confirmed.");
