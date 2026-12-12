@@ -350,6 +350,55 @@ Deno.serve(async (request: Request) => {
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
+    if (action === "admin_diagnostics") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const { data: rows, error } = await admin.from("instant_api_services")
+        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .order("sort_order");
+      if (error) throw error;
+      const services = (rows ?? []).map((service: Service & { name: string }) => {
+        let endpointApproved = false;
+        try { assertProviderConfiguration(service); endpointApproved = true; } catch { /* fail closed */ }
+        const secretConfigured = Boolean(Deno.env.get(service.api_key_secret_name));
+        const price = Number(service.customer_price);
+        const cost = service.provider_cost == null ? null : Number(service.provider_cost);
+        const pricingViable = cost !== null && Number.isFinite(price) && Number.isFinite(cost) && price > cost;
+        const blockers: string[] = [];
+        if (!endpointApproved) blockers.push("Provider endpoint or protocol is not on the approved allowlist");
+        if (!secretConfigured) blockers.push("Provider credential is not configured in Edge Function Secrets");
+        if (!service.authorization_verified) blockers.push("Provider authorization has not been verified");
+        if (!pricingViable) blockers.push("Customer price must exceed a confirmed provider cost");
+        if (!service.is_enabled) blockers.push("Service is disabled");
+        return {
+          slug: service.slug,
+          name: service.name,
+          providerName: service.provider_name,
+          enabled: service.is_enabled,
+          authorizationVerified: service.authorization_verified,
+          endpointApproved,
+          secretConfigured,
+          customerPrice: price,
+          providerCost: cost,
+          marginBeforePaymentFees: cost === null ? null : Number((price - cost).toFixed(2)),
+          pricingViable,
+          ready: blockers.length === 0,
+          blockers,
+        };
+      });
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id,
+        action: "instant_api_diagnostics_viewed",
+        entity_type: "instant_api_services",
+        metadata: { service_count: services.length, ready_count: services.filter((item: { ready: boolean }) => item.ready).length },
+      });
+      return reply(request, { services, checkedAt: new Date().toISOString(), liveProviderPingPerformed: false });
+    }
+
     if (action === "admin_refund") {
       let actor;
       try { actor = await verifyOwner(request, admin); }
