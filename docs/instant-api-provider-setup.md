@@ -13,13 +13,13 @@ The eight configured provider credentials are:
 | PAN Verification | `INSTANT_API_PAN_VERIFICATION_KEY` | `/api/pan-verification.php` | GET |
 | Mobile Number Details | `INSTANT_API_NUMBER_DETAILS_KEY` | `/api/number-details.php` | GET |
 | Vehicle RC PDF | `INSTANT_API_VEHICLE_RC_PDF_KEY` | `/api/rc-pdf.php` | GET |
-| Vahan to Mobile | `INSTANT_API_VAHAN_TO_MOBILE_KEY` | `/api/vahan-to-mobile.php` | GET |
+| Vahan to Mobile | `DEVLOPER_API_KEY` | `https://dip.salmacyber.shop/api/v1/vahan_to_mobile.php` | GET |
 | DL HD PDF | `INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY` | `/api/dl-hd-pdf.php` | GET |
 | Voter Status | `INSTANT_API_VOTER_STATUS_KEY` | `/api/voter-status.php` | GET |
 
 Provider host: `https://api.smmtopserver.shop`.
 
-All eight provider secrets are independent. The API key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN and Mobile Number Details, the provider specification uses an `api_key` form/query parameter. For PAN Verification, Vehicle RC PDF, Vahan to Mobile, DL HD PDF and Voter Status, the provider specification uses a Bearer Authorization header. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
+All eight provider secrets are independent. The API key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN and Mobile Number Details, the SMM Top Server specification uses an `api_key` form/query parameter. For PAN Verification, Vehicle RC PDF, DL HD PDF and Voter Status, the SMM Top Server specification uses a Bearer Authorization header. DEVLOPER Vahan to Mobile uses GET with `api_key` and `vrn` query parameters and returns `success: true`, `status: "200"`, `mobile`, and `application_no`. Its provider billing fields (`amount` and `balance_left`) are removed before customer delivery. Only this exact DEVLOPER hostname and path are allowlisted; other services remain on their existing provider adapter. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
 
 Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/dyzyfugxzsdvboxerbxv/functions/secrets) to manage values. Never paste secret values into GitHub, SQL, browser code, `VITE_*` variables, support messages or chat. Do not send secret values to anyone. Rotate any key that has been exposed.
 
@@ -55,3 +55,8 @@ All services remain disabled by default. Before enabling a service, verify provi
 ## Deployment boundary
 
 This PR is a draft. Its SQL migration is not applied to production, its Edge Function is not deployed, and customer lookups are not live. After code review, CI, sandbox payment tests, provider test calls and owner approval, the migration and function can be deployed as a separate controlled release. Provider secrets stay in Supabase Edge Function Secrets; they do not belong in Cloudflare Pages build variables.
+
+
+## DEVLOPER API — verified Vahan-to-Mobile contract
+
+The supplied documentation confirms only this service so far: `GET https://dip.salmacyber.shop/api/v1/vahan_to_mobile.php` with `api_key` and a whitespace-free `vrn`. The shared credential secret is `DEVLOPER_API_KEY`, stored only in Supabase Edge Function Secrets. The sample response reports a provider charge of ₹6.00; the catalogue provider-cost reference is set to ₹6. The current customer price is not changed by this integration. The service remains disabled and `authorization_verified=false` until provider authorization, lawful use, consent controls, and pricing are reviewed. The sample API key was exposed in a chat message and must be rotated before any test or deployment.
