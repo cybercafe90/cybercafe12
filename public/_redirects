@@ -1,4 +1,0 @@
-# Preserve direct navigation to React Router pages on Cloudflare Pages.
-/instant-services /index.html 200
-/admin/instant-api /index.html 200
-/admin/api-instant-services /index.html 200
