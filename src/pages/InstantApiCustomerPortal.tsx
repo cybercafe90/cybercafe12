@@ -46,7 +46,13 @@ export default function InstantApiCustomerPortal() {
   const [busy, setBusy] = useState(false);
   const [orderRef, setOrderRef] = useState("");
   const [orderStatus, setOrderStatus] = useState("");
-  const [activeOrder, setActiveOrder] = useState<{ orderId: string; retrievalToken: string } | null>(null);
+  const [activeOrder, setActiveOrder] = useState<{
+    orderId: string;
+    retrievalToken: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  } | null>(null);
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState("");
 
@@ -73,16 +79,33 @@ export default function InstantApiCustomerPortal() {
       if (cancelled || attempts >= 90) return;
       attempts += 1;
       try {
-        const tracked = await callFunction<GatewayResult>("instant-api-gateway", {
-          action: "retrieve_order",
-          orderId: activeOrder.orderId,
-          retrievalToken: activeOrder.retrievalToken,
-        });
+        let tracked: GatewayResult;
+        if (orderStatus === "payment_verification_pending") {
+          tracked = await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "verify_payment",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+            razorpayOrderId: activeOrder.razorpayOrderId,
+            razorpayPaymentId: activeOrder.razorpayPaymentId,
+            razorpaySignature: activeOrder.razorpaySignature,
+          });
+        } else {
+          tracked = await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "retrieve_order",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+          });
+        }
         if (cancelled) return;
         const nextStatus = tracked.status || "processing";
         setOrderStatus(nextStatus);
         if (nextStatus === "succeeded") {
-          setResult(tracked.result ?? null);
+          const completed = tracked.result !== undefined ? tracked : await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "retrieve_order",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+          });
+          setResult(completed.result ?? null);
           setNotice("Your service result is ready.");
           return;
         }
@@ -148,7 +171,13 @@ export default function InstantApiCustomerPortal() {
               razorpaySignature: payment.razorpay_signature,
             });
             setOrderRef(created.orderId!);
-            setActiveOrder({ orderId: created.orderId!, retrievalToken: created.retrievalToken! });
+            setActiveOrder({
+              orderId: created.orderId!,
+              retrievalToken: created.retrievalToken!,
+              razorpayOrderId: payment.razorpay_order_id,
+              razorpayPaymentId: payment.razorpay_payment_id,
+              razorpaySignature: payment.razorpay_signature,
+            });
             setOrderStatus(verified.status || "processing");
             if (verified.status === "succeeded") {
               const fetched = await callFunction<GatewayResult>("instant-api-gateway", { action: "retrieve_order", orderId: created.orderId, retrievalToken: created.retrievalToken });
@@ -157,7 +186,13 @@ export default function InstantApiCustomerPortal() {
           } catch (reason) {
             setError(reason instanceof Error ? reason.message : "Payment verification is pending. Do not pay again.");
             setOrderRef(created.orderId!);
-            setActiveOrder({ orderId: created.orderId!, retrievalToken: created.retrievalToken! });
+            setActiveOrder({
+              orderId: created.orderId!,
+              retrievalToken: created.retrievalToken!,
+              razorpayOrderId: payment.razorpay_order_id,
+              razorpayPaymentId: payment.razorpay_payment_id,
+              razorpaySignature: payment.razorpay_signature,
+            });
             setOrderStatus("payment_verification_pending");
           }
           finally { setBusy(false); }
