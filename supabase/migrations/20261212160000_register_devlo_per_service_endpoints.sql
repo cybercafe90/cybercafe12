@@ -27,14 +27,24 @@ where slug in (
   'vehicle-rc-pdf'
 );
 
-do $$
+do $
 declare
-  updated_count integer;
+  catalogue_count integer;
 begin
-  get diagnostics updated_count = row_count;
-  if updated_count <> 7 then
-    raise exception 'Expected 7 DEVLOPER catalogue services, updated %; check missing service rows before applying.', updated_count;
+  select count(*) into catalogue_count
+  from public.instant_api_services
+  where slug in (
+    'vahan-to-mobile',
+    'voter-mobile-link',
+    'aadhaar-to-pan',
+    'pan-verification',
+    'driving-licence-hd-pdf',
+    'learner-licence-pdf',
+    'vehicle-rc-pdf'
+  );
+  if catalogue_count <> 7 then
+    raise exception 'Expected all 7 DEVLOPER catalogue services to exist, found %; check missing service rows before applying.', catalogue_count;
   end if;
-end $$;
+end $;
 
 commit;
