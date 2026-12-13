@@ -131,10 +131,9 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   const fields: Record<string, string[]> = {
     "voter-mobile-link": ["epic_no", "mobile_no"],
     "aadhaar-to-pan": ["aadhaar_number"],
-    "vehicle-rc-pdf": ["rcno"],
     "driving-licence-hd-pdf": ["dl", "dob"],
     "vahan-to-mobile": ["vrn"],
-undefined  };
+  };
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
