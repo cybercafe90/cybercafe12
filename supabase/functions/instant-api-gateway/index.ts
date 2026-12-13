@@ -30,6 +30,38 @@ function reply(request: Request, data: unknown, status = 200) {
 function hex(buf: ArrayBuffer) { return [...new Uint8Array(buf)].map(v => v.toString(16).padStart(2, "0")).join(""); }
 function b64(bytes: Uint8Array) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
 function unb64(value: string) { const s = atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
+async function readBoundedResponse(response: Response, maxBytes: number): Promise<Uint8Array> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("Provider response exceeded the permitted size.");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Provider response exceeded the permitted size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
 async function sha(value: string) { return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value))); }
 async function hmac(secret: string, value: string) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -158,7 +190,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   }
   return output;
 }
-async function callProvider(service: Service, input: Record<string, string>) {
+async function callProvider(service: Service, input: Record<string, string>, orderId: string) {
   const providerConfig = assertProviderConfiguration(service);
   const endpoint = new URL(service.endpoint_url);
   const apiKey = Deno.env.get(service.api_key_secret_name);
@@ -182,22 +214,58 @@ async function callProvider(service: Service, input: Record<string, string>) {
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
   } else if (providerConfig === "devloper-vahan" || providerConfig === "devloper-rc-pdf") {
-    // This provider's documented GET contract requires api_key and vrn query parameters.
+    // This provider's documented GET contract requires api_key and vehicle_number query parameters.
     // The gateway redacts request URLs and never returns the provider URL to clients.
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
     throw new Error("No approved Developer API transport exists for this service.");
   }
-  const response = await fetch(url, requestInit);
-  if (!response.ok && isDefinitiveProviderFailure(response.status)) {
-    return { __provider_failed: true, provider_error_code: "provider_http_" + response.status };
+  const startedAt = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(url, requestInit);
+  } catch (error) {
+    console.error("instant-api-provider", {
+      orderId,
+      serviceSlug: service.slug,
+      phase: "transport",
+      durationMs: Date.now() - startedAt,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    throw new Error("Provider transport failed.", { cause: error });
   }
-  if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
+  const durationMs = Date.now() - startedAt;
+  const providerRequestId = response.headers.get("x-request-id") ||
+    response.headers.get("x-correlation-id") || response.headers.get("cf-ray") || null;
+  if (!response.ok) {
+    console.warn("instant-api-provider", {
+      orderId,
+      serviceSlug: service.slug,
+      phase: "http",
+      httpStatus: response.status,
+      durationMs,
+      providerRequestId,
+    });
+    if (isDefinitiveProviderFailure(response.status)) {
+      return { __provider_failed: true, provider_error_code: "provider_http_" + response.status };
+    }
+    throw new Error("Provider returned HTTP " + response.status);
+  }
   const contentType = response.headers.get("content-type") || "";
-  const raw = await response.text();
   const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" || service.slug === "vehicle-rc-pdf" ? 16_000_000 : 2_000_000;
-  if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
+  const responseBytes = await readBoundedResponse(response, maxResponseBytes);
+  const raw = new TextDecoder().decode(responseBytes);
+  console.info("instant-api-provider", {
+    orderId,
+    serviceSlug: service.slug,
+    phase: "response",
+    httpStatus: response.status,
+    contentType: contentType.slice(0, 80),
+    responseBytes: responseBytes.byteLength,
+    durationMs,
+    providerRequestId,
+  });
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
     try { result = JSON.parse(raw); } catch { result = { raw_text: raw.slice(0, 2000) }; }
@@ -315,7 +383,7 @@ async function fulfill(admin: ReturnType<typeof client>, order: InstantOrder) {
     return { status: latest?.status || "processing" };
   }
   try {
-    const result = await callProvider(service as Service, stored.providerInput) as Record<string, unknown>;
+    const result = await callProvider(service as Service, stored.providerInput, order.id) as Record<string, unknown>;
     if (result.__provider_pending === true) {
       await admin.from("instant_api_orders").update({
         status: "fulfillment_unknown",
@@ -371,7 +439,7 @@ Deno.serve(async (request: Request) => {
     const admin = client();
     if (action !== "process_webhook") {
       const identifier = action === "create_order" && typeof body.serviceSlug === "string" ? body.serviceSlug : "public";
-      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : action === "retrieve_order" ? 40 : 60;
+      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : (action === "retrieve_order" || action === "reconcile_payment") ? 40 : 60;
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
@@ -643,6 +711,44 @@ Deno.serve(async (request: Request) => {
         if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
         throw error;
       }
+    }
+
+    if (action === "reconcile_payment") {
+      const orderId = typeof body.orderId === "string" ? body.orderId : "";
+      const token = typeof body.retrievalToken === "string" ? body.retrievalToken : "";
+      if (!/^[0-9a-f-]{36}$/i.test(orderId) || !token) return reply(request, { error: "Order recovery data is invalid." }, 400);
+      const { data: order, error } = await admin.from("instant_api_orders").select("*").eq("id", orderId).maybeSingle();
+      if (error) throw error;
+      if (!order || !equal(await sha(token), order.retrieval_token_hash)) return reply(request, { error: "Order could not be verified." }, 404);
+      if (order.status !== "payment_pending" && order.status !== "paid") {
+        return reply(request, { orderId, status: order.status });
+      }
+      if (!order.razorpay_order_id) return reply(request, { orderId, status: order.status });
+      const paymentList = await razorpay("/orders/" + encodeURIComponent(order.razorpay_order_id) + "/payments", "GET");
+      const payments = Array.isArray(paymentList.items) ? paymentList.items as Record<string, unknown>[] : [];
+      const captured = payments.filter(payment =>
+        payment.status === "captured" &&
+        payment.captured === true &&
+        payment.order_id === order.razorpay_order_id &&
+        Number(payment.amount) === Math.round(Number(order.customer_price) * 100) &&
+        payment.currency === "INR" &&
+        payment.notes && typeof payment.notes === "object" &&
+        (payment.notes as Record<string, unknown>).instant_api_order_id === order.id
+      );
+      if (captured.length === 0) return reply(request, { orderId, status: order.status });
+      if (captured.length > 1) {
+        console.error("instant-api-payment-reconciliation", { orderId, issue: "multiple_captured_payments" });
+        return reply(request, { orderId, status: "payment_verification_pending", message: "More than one captured payment needs owner reconciliation. Do not pay again." }, 409);
+      }
+      const paymentId = typeof captured[0].id === "string" ? captured[0].id : "";
+      if (!paymentId) return reply(request, { orderId, status: "payment_verification_pending" }, 409);
+      const { data: updated, error: updateError } = await admin.from("instant_api_orders")
+        .update({ status: "paid", razorpay_payment_id: paymentId, paid_at: new Date().toISOString() })
+        .eq("id", order.id).in("status", ["payment_pending", "paid"]).select("*").maybeSingle();
+      if (updateError) throw updateError;
+      const current = updated || order;
+      const result = await fulfill(admin, current);
+      return reply(request, { verified: true, orderId, reconciled: true, ...result });
     }
 
     if (action === "verify_payment") {

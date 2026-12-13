@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BadgeCheck, CarFront, CheckCircle2, CircleHelp, CreditCard, FileCheck2, IdCard, LoaderCircle, MessageCircle, Search, ShieldCheck, Vote, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { callFunction } from "../lib/supabase";
@@ -6,6 +6,33 @@ import "./InstantApiCustomerPortal.css";
 
 type Service = { slug: string; name: string; description: string; customer_price: number; is_enabled: boolean; is_featured?: boolean; sort_order?: number };
 type GatewayResult = { services?: Service[]; orderId?: string; retrievalToken?: string; razorpayOrderId?: string; amount?: number; currency?: string; keyId?: string; status?: string; result?: unknown; error?: string };
+type ActiveOrder = {
+  orderId: string;
+  retrievalToken: string;
+  razorpayOrderId: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+};
+const ACTIVE_ORDER_SESSION_KEY = "baba-instant-api-active-order";
+function readSavedActiveOrder(): ActiveOrder | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(ACTIVE_ORDER_SESSION_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { order?: ActiveOrder; savedAt?: number };
+    if (!saved.order || typeof saved.savedAt !== "number" || !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > 24 * 60 * 60 * 1000) {
+      sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY);
+      return null;
+    }
+    const order = saved.order;
+    if (typeof order.orderId !== "string" || typeof order.retrievalToken !== "string" ||
+        typeof order.razorpayOrderId !== "string") return null;
+    return order;
+  } catch {
+    try { sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY); } catch { /* session storage may be unavailable */ }
+    return null;
+  }
+}
 declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => { open: () => void }; } }
 
 const iconFor = (slug: string) => slug.includes("voter") ? Vote : slug.includes("vehicle") || slug.includes("vahan") ? CarFront : slug.includes("pan") ? CreditCard : slug.includes("licence") ? IdCard : FileCheck2;
@@ -24,11 +51,17 @@ async function loadRazorpay() {
   if (window.Razorpay) return;
   await new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-razorpay-checkout="true"]');
-    if (existing) { existing.addEventListener("load", () => resolve(), { once: true }); existing.addEventListener("error", () => reject(new Error("Payment checkout could not load.")), { once: true }); return; }
+    if (existing?.dataset.failed === "true") existing.remove();
+    else if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Payment checkout could not load.")), { once: true });
+      return;
+    }
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true; script.dataset.razorpayCheckout = "true";
-    script.onload = () => resolve(); script.onerror = () => reject(new Error("Payment checkout could not load."));
+    script.onload = () => { script.dataset.loaded = "true"; resolve(); };
+    script.onerror = () => { script.dataset.failed = "true"; reject(new Error("Payment checkout could not load.")); };
     document.body.appendChild(script);
   });
 }
@@ -43,17 +76,51 @@ export default function InstantApiCustomerPortal() {
   const [consent, setConsent] = useState(false);
   const [lawfulPurpose, setLawfulPurpose] = useState("");
   const [busy, setBusy] = useState(false);
-  const [orderRef, setOrderRef] = useState("");
+  const [activeOrder, setActiveOrder] = useState<ActiveOrder | null>(() => readSavedActiveOrder());
+  const [orderRef, setOrderRef] = useState(() => readSavedActiveOrder()?.orderId || "");
   const [orderStatus, setOrderStatus] = useState("");
-  const [activeOrder, setActiveOrder] = useState<{
-    orderId: string;
-    retrievalToken: string;
-    razorpayOrderId: string;
-    razorpayPaymentId: string;
-    razorpaySignature: string;
-  } | null>(null);
   const [result, setResult] = useState<unknown>(null);
+  const [pdfObjectUrl, setPdfObjectUrl] = useState("");
   const [error, setError] = useState("");
+  const pdfObjectUrlRef = useRef("");
+
+  function showResult(value: unknown) {
+    setResult(value);
+    if (pdfObjectUrlRef.current) {
+      URL.revokeObjectURL(pdfObjectUrlRef.current);
+      pdfObjectUrlRef.current = "";
+    }
+    setPdfObjectUrl("");
+    const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    const nested = record?.data && typeof record.data === "object" ? record.data as Record<string, unknown> : null;
+    const encodedValue = [record?.pdf_base64, record?.pdf, nested?.pdf_base64, nested?.pdf]
+      .find(item => typeof item === "string" && item.length > 100);
+    if (typeof encodedValue !== "string") return;
+    try {
+      const encoded = encodedValue.replace(/^data:application\/pdf;base64,/i, "");
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") return;
+      const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
+      pdfObjectUrlRef.current = url;
+      setPdfObjectUrl(url);
+    } catch {
+      setPdfObjectUrl("");
+    }
+  }
+
+  useEffect(() => () => {
+    if (pdfObjectUrlRef.current) URL.revokeObjectURL(pdfObjectUrlRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (activeOrder) {
+      try { sessionStorage.setItem(ACTIVE_ORDER_SESSION_KEY, JSON.stringify({ order: activeOrder, savedAt: Date.now() })); } catch { /* order tracking still works in the current page */ }
+    } else {
+      try { sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY); } catch { /* session storage may be unavailable */ }
+    }
+  }, [activeOrder]);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +129,7 @@ export default function InstantApiCustomerPortal() {
         if (!active) return;
         const rows = Array.isArray(response.services) ? response.services.filter(item => item.is_enabled === true) : [];
         setServices(rows);
-        setNotice(rows.length ? "" : "No services are currently enabled. Please check again later.");
+        setNotice(rows.length ? "" : "Instant API services are temporarily paused while provider connections are being verified. No payment will be taken.");
       })
       .catch(() => { if (active) setNotice("Secure service gateway is not connected. Checkout is temporarily unavailable."); })
       .finally(() => { if (active) setLoading(false); });
@@ -75,18 +142,15 @@ export default function InstantApiCustomerPortal() {
     let timer: number | undefined;
     let attempts = 0;
     const poll = async () => {
-      if (cancelled || attempts >= 90) return;
+      if (cancelled || attempts >= 24) return;
       attempts += 1;
       try {
         let tracked: GatewayResult;
-        if (orderStatus === "payment_verification_pending") {
+        if (!orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending") {
           tracked = await callFunction<GatewayResult>("instant-api-gateway", {
-            action: "verify_payment",
+            action: "reconcile_payment",
             orderId: activeOrder.orderId,
             retrievalToken: activeOrder.retrievalToken,
-            razorpayOrderId: activeOrder.razorpayOrderId,
-            razorpayPaymentId: activeOrder.razorpayPaymentId,
-            razorpaySignature: activeOrder.razorpaySignature,
           });
         } else {
           tracked = await callFunction<GatewayResult>("instant-api-gateway", {
@@ -104,7 +168,7 @@ export default function InstantApiCustomerPortal() {
             orderId: activeOrder.orderId,
             retrievalToken: activeOrder.retrievalToken,
           });
-          setResult(completed.result ?? null);
+          showResult(completed.result ?? null);
           setNotice("Your service result is ready.");
           return;
         }
@@ -121,7 +185,7 @@ export default function InstantApiCustomerPortal() {
       } catch {
         if (!cancelled) setNotice("We are checking your order status. Keep this order reference and do not pay again.");
       }
-      if (!cancelled) timer = window.setTimeout(poll, 5000);
+      if (!cancelled) timer = window.setTimeout(poll, Math.min(30000, 2500 * (2 ** Math.min(attempts, 4))));
     };
     timer = window.setTimeout(poll, 2500);
     return () => {
@@ -133,14 +197,18 @@ export default function InstantApiCustomerPortal() {
   const resultObject = result && typeof result === "object" && !Array.isArray(result) ? result as Record<string, unknown> : null;
   const nestedResult = resultObject?.data && typeof resultObject.data === "object" ? resultObject.data as Record<string, unknown> : null;
   const pdfBase64 = [resultObject?.pdf_base64, resultObject?.pdf, nestedResult?.pdf_base64, nestedResult?.pdf].find(value => typeof value === "string" && value.length > 100) as string | undefined;
-  const pdfUrl = [resultObject?.pdf_url, nestedResult?.pdf_url].find(value => typeof value === "string" && value.startsWith("https://")) as string | undefined;
+  const pdfUrl = [resultObject?.customer_document_url, resultObject?.pdf_url, nestedResult?.customer_document_url, nestedResult?.pdf_url].find(value => typeof value === "string" && value.startsWith("https://")) as string | undefined;
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
     return services.filter(item => !term || [item.name, item.description, item.slug].join(" ").toLowerCase().includes(term));
   }, [query, services]);
 
   function openService(service: Service) {
-    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
+    if (activeOrder && !["succeeded", "refunded"].includes(orderStatus)) {
+      setNotice("Please check your existing paid or pending order before starting another checkout. This prevents duplicate payments.");
+      return;
+    }
+    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); showResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
   }
 
   async function checkout(event: React.FormEvent<HTMLFormElement>) {
@@ -155,6 +223,13 @@ export default function InstantApiCustomerPortal() {
         authorisedUse: true, lawfulPurpose, idempotencyKey,
       });
       if (!created.orderId || !created.retrievalToken || !created.razorpayOrderId || !created.keyId || !created.amount) throw new Error("The payment order could not be prepared.");
+      setOrderRef(created.orderId);
+      setActiveOrder({
+        orderId: created.orderId,
+        retrievalToken: created.retrievalToken,
+        razorpayOrderId: created.razorpayOrderId,
+      });
+      setOrderStatus("payment_pending");
       await loadRazorpay();
       if (!window.Razorpay) throw new Error("Secure payment checkout is unavailable.");
       const checkout = new window.Razorpay({
@@ -180,7 +255,7 @@ export default function InstantApiCustomerPortal() {
             setOrderStatus(verified.status || "processing");
             if (verified.status === "succeeded") {
               const fetched = await callFunction<GatewayResult>("instant-api-gateway", { action: "retrieve_order", orderId: created.orderId, retrievalToken: created.retrievalToken });
-              setResult(fetched.result ?? null);
+              showResult(fetched.result ?? null);
             } else if (verified.status === "failed") {
               setNotice("Your payment was recorded, but the request could not be started. Support must reconcile the refund. Do not pay again.");
             } else if (verified.status === "fulfillment_unknown") {
@@ -214,14 +289,11 @@ export default function InstantApiCustomerPortal() {
     if (!activeOrder) return;
     setBusy(true);
     try {
-      const tracked = orderStatus === "payment_verification_pending"
+      const tracked = !orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending"
         ? await callFunction<GatewayResult>("instant-api-gateway", {
-            action: "verify_payment",
+            action: "reconcile_payment",
             orderId: activeOrder.orderId,
             retrievalToken: activeOrder.retrievalToken,
-            razorpayOrderId: activeOrder.razorpayOrderId,
-            razorpayPaymentId: activeOrder.razorpayPaymentId,
-            razorpaySignature: activeOrder.razorpaySignature,
           })
         : await callFunction<GatewayResult>("instant-api-gateway", {
             action: "retrieve_order",
@@ -259,8 +331,12 @@ export default function InstantApiCustomerPortal() {
       <section className="iac-shell iac-content" id="instant-catalogue">
         <div className="iac-section-head"><div><span className="iac-eyebrow">SERVICE DIRECTORY</span><h2>Choose your service</h2><p>Prices are displayed before secure checkout. Submit only information you are authorised to use.</p></div><span className="iac-count">{services.length} services</span></div>
         {notice && <div className="iac-notice" role="status"><CircleHelp size={18}/><span>{notice}</span></div>}
+        {orderRef && activeOrder && <div className="iac-notice" role="status">
+          <span>Existing order: <b>{orderRef}</b> · {orderStatus ? orderStatus.replaceAll("_", " ") : "checking status"} · Do not pay again.</span>
+          <button type="button" onClick={() => void checkOrderStatus()} disabled={busy}>Check status</button>
+        </div>}
         {loading && <div className="iac-loading" role="status"><LoaderCircle className="iac-spin" size={18}/> Checking secure catalogue…</div>}
-        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Try another search term or check again later.</span></div>}
+        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Provider connections are being verified. No payment will be taken while services are paused.</span></div>}
         <div className="iac-cards">{visible.map(service => { const Icon = iconFor(service.slug); return <article className="iac-card" key={service.slug}>
           <div className="iac-card-top"><span className="iac-icon"><Icon size={22}/></span>{service.is_featured && <span className="iac-featured">POPULAR</span>}</div>
           <h3>{service.name}</h3><p>{service.description}</p><div className="iac-price"><small>Customer price</small><strong>{money(Number(service.customer_price))}</strong></div>
@@ -278,7 +354,7 @@ export default function InstantApiCustomerPortal() {
             <span>Order reference: <b>{orderRef}</b> · Status: <b>{orderStatus.replaceAll("_", " ")}</b>. Do not pay again for this order.</span>
             {activeOrder && <button type="button" className="ia-button ia-button-muted" onClick={() => void checkOrderStatus()} disabled={busy}>Check status</button>}
           </div>}
-          {result !== null ? <div className="ia-result"><h3>Service result</h3>{pdfBase64 && <a className="ia-pdf-download" href={`data:application/pdf;base64,${pdfBase64}`} download="BABA-CYBER-CAFE-document.pdf">Download PDF document</a>}{pdfUrl && <a className="ia-pdf-download" href={pdfUrl} target="_blank" rel="noreferrer">Open PDF document</a>}<pre>{JSON.stringify(resultObject ? Object.fromEntries(Object.entries(resultObject).filter(([key]) => !["pdf", "pdf_base64"].includes(key) && !/(?:provider.?cost|cost.?deducted|remaining.?balance|wallet|profit|margin|commission|api.?balance|account.?balance|credit.?balance)/i.test(key))) : result, null, 2)}</pre></div> :
+          {result !== null ? <div className="ia-result"><h3>Service result</h3>{pdfBase64 && pdfObjectUrl && <a className="ia-pdf-download" href={pdfObjectUrl} download="BABA-CYBER-CAFE-document.pdf">Download PDF document</a>}{pdfUrl && <a className="ia-pdf-download" href={pdfUrl} target="_blank" rel="noreferrer">Open PDF document</a>}<pre>{JSON.stringify(resultObject ? Object.fromEntries(Object.entries(resultObject).filter(([key]) => !["pdf", "pdf_base64", "customer_document_url"].includes(key) && !/(?:provider.?cost|cost.?deducted|remaining.?balance|wallet|profit|margin|commission|api.?balance|account.?balance|credit.?balance)/i.test(key))) : result, null, 2)}</pre></div> :
           <form onSubmit={checkout}>
             {(fields[selected.slug] || []).map(field => <label className="ia-field" key={field.name}><span>{field.label}</span>{field.type === "select" ? <select required value={input[field.name] || "nonchip"} onChange={event => setInput(current => ({ ...current, [field.name]: event.target.value }))}>{(field.options || []).map(option => <option key={option} value={option}>{option === "nonchip" ? "Non-chip" : "Chip"}</option>)}</select> : <input required={!field.label.includes("optional")} type={field.type || "text"} maxLength={field.maxLength} pattern={field.pattern} autoCapitalize={field.autoCapitalize} autoComplete="off" value={input[field.name] || ""} placeholder={field.placeholder} onChange={event => setInput(current => ({ ...current, [field.name]: event.target.value }))}/>}</label>)}
             <label className="ia-field"><span>Purpose of request</span><textarea required minLength={8} maxLength={300} value={lawfulPurpose} onChange={event => setLawfulPurpose(event.target.value)} placeholder="Briefly explain why you are requesting this record"/></label>
