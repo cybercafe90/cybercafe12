@@ -71,7 +71,7 @@ The following endpoint URLs have been inventoried for a separate DEVLOPER provid
 | `vahan-to-mobile` | `/api/v1/vahan_to_mobile.php` |
 | `voter-mobile-link` | `/api/v1/voter_mobile_link.php` |
 | `aadhaar-to-pan` | `/api/v1/aadhaar_to_pan.php` |
-| `pan-verification` | `/api/v1/pan_details.php` |
+| `pan-details` | `/api/v1/pan_details.php` |
 | `driving-licence-hd-pdf` | `/api/v1/dl_pdf.php` |
 | `learner-licence-pdf` | `/api/v1/ll_pdf.php` |
 | `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` |
@@ -107,3 +107,21 @@ Set or rotate these only in the Supabase Dashboard under Project → Edge Functi
 The API Operations Centre uses an owner-authenticated Edge Function action to show configuration readiness and enable/disable services. Disabling is allowed at any time. Enabling is rejected unless the endpoint/method/secret-name matches the server allowlist, the provider secret exists, provider authorization is verified, a confirmed provider cost exists, customer price exceeds provider cost, and backend/payment/encryption/rate-limit settings are present. This simple price check is a minimum gate, not a profit guarantee; payment fees and tax still need to be accounted for. No provider health ping is sent because it could incur a charge or expose personal data.
 
 The customer portal retries payment verification after a transient browser/network failure using the same captured Razorpay payment reference, then polls order status. It does not replay provider requests for `processing` or `fulfillment_unknown` orders. Unknown outcomes require reconciliation; never ask a customer to pay again for the same order.
+
+
+## DEVLOPER PAN Details — documented contract (branch-only)
+
+The supplied PAN Details documentation confirms:
+- Service slug: `pan-details`; endpoint: `https://dip.salmacyber.shop/api/v1/pan_details.php`.
+- Method: GET; required query parameters: `api_key` and `pan`.
+- Authentication uses the shared `DEVLOPER_API_KEY` Edge Function secret. No new credential is required.
+- Input validation: uppercase 10-character PAN format `^[A-Z]{5}[0-9]{4}[A-Z]$`.
+- Successful response: `status: "success"` with `data.pan.pan_number`, `name`, `dob`, `gender`, and `gender_label`.
+- Provider cost reference: ₹4; proposed customer price: ₹50; gross margin before payment fees: ₹46.
+- The adapter returns only the matching PAN, name, date of birth and normalized gender. Provider wallet/balance metadata is discarded.
+
+The new customer form field, server-side input/result validator and Deno tests are staged on the PAN Details feature branch. The service configuration SQL is a review draft at `docs/instant-api/pan-details-service-config.sql`; it deliberately inserts/updates the service as disabled and `authorization_verified=false`. It has not been applied to any database.
+
+**Privacy/activation blocker:** the documented contract sends both the PAN and API key in a GET query string. This can place personal data and credentials in upstream URL logs. The gateway itself does not log the URL or raw response, but the provider may. Ask the provider whether POST with a JSON or form body is supported before activation; do not silently change the documented GET contract. If GET is the only supported contract, complete a documented privacy and provider-log retention review before enabling the service.
+
+The shared `DEVLOPER_API_KEY` applies to Developer API endpoints. Existing SMM Top Server services retain their existing credentials and adapters until each service is deliberately migrated and tested; no bulk cutover is included in this change.
