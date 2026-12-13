@@ -20,7 +20,7 @@ function readSavedActiveOrder(): ActiveOrder | null {
     const raw = sessionStorage.getItem(ACTIVE_ORDER_SESSION_KEY);
     if (!raw) return null;
     const saved = JSON.parse(raw) as { order?: ActiveOrder; savedAt?: number };
-    if (!saved.order || !Number.isFinite(saved.savedAt) || Date.now() - Number(saved.savedAt) > 24 * 60 * 60 * 1000) {
+    if (!saved.order || typeof saved.savedAt !== "number" || !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > 24 * 60 * 60 * 1000) {
       sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY);
       return null;
     }
@@ -29,7 +29,7 @@ function readSavedActiveOrder(): ActiveOrder | null {
         typeof order.razorpayOrderId !== "string") return null;
     return order;
   } catch {
-    sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY);
+    try { sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY); } catch { /* session storage may be unavailable */ }
     return null;
   }
 }
@@ -51,11 +51,17 @@ async function loadRazorpay() {
   if (window.Razorpay) return;
   await new Promise<void>((resolve, reject) => {
     const existing = document.querySelector<HTMLScriptElement>('script[data-razorpay-checkout="true"]');
-    if (existing) { existing.addEventListener("load", () => resolve(), { once: true }); existing.addEventListener("error", () => reject(new Error("Payment checkout could not load.")), { once: true }); return; }
+    if (existing?.dataset.failed === "true") existing.remove();
+    else if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Payment checkout could not load.")), { once: true });
+      return;
+    }
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.async = true; script.dataset.razorpayCheckout = "true";
-    script.onload = () => resolve(); script.onerror = () => reject(new Error("Payment checkout could not load."));
+    script.onload = () => { script.dataset.loaded = "true"; resolve(); };
+    script.onerror = () => { script.dataset.failed = "true"; reject(new Error("Payment checkout could not load.")); };
     document.body.appendChild(script);
   });
 }
@@ -191,6 +197,10 @@ export default function InstantApiCustomerPortal() {
   }, [query, services]);
 
   function openService(service: Service) {
+    if (activeOrder && !["succeeded", "failed", "refunded"].includes(orderStatus)) {
+      setNotice("Please check your existing paid or pending order before starting another checkout. This prevents duplicate payments.");
+      return;
+    }
     setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
   }
 
@@ -317,6 +327,10 @@ export default function InstantApiCustomerPortal() {
       <section className="iac-shell iac-content" id="instant-catalogue">
         <div className="iac-section-head"><div><span className="iac-eyebrow">SERVICE DIRECTORY</span><h2>Choose your service</h2><p>Prices are displayed before secure checkout. Submit only information you are authorised to use.</p></div><span className="iac-count">{services.length} services</span></div>
         {notice && <div className="iac-notice" role="status"><CircleHelp size={18}/><span>{notice}</span></div>}
+        {orderRef && activeOrder && <div className="iac-notice" role="status">
+          <span>Existing order: <b>{orderRef}</b> · {orderStatus ? orderStatus.replaceAll("_", " ") : "checking status"} · Do not pay again.</span>
+          <button type="button" onClick={() => void checkOrderStatus()} disabled={busy}>Check status</button>
+        </div>}
         {loading && <div className="iac-loading" role="status"><LoaderCircle className="iac-spin" size={18}/> Checking secure catalogue…</div>}
         {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Try another search term or check again later.</span></div>}
         <div className="iac-cards">{visible.map(service => { const Icon = iconFor(service.slug); return <article className="iac-card" key={service.slug}>
