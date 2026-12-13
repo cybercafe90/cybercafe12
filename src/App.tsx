@@ -67,7 +67,6 @@ const InstantTPPreview = lazy(() => import("./pages/InstantTPPreview"));
 const PrintPortal = lazy(() => import("./pages/PrintPortal"));
 const PrintAdminPortal = lazy(() => import("./pages/PrintAdminPortal"));
 const InstantApiAdminPortal = lazy(() => import("./pages/InstantApiAdminPortal"));
-const ApiControlPortal = lazy(() => import("./pages/ApiControlPortal"));
 const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPortal"));
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
 const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage"));
@@ -4150,8 +4149,6 @@ function RoutedApp() {
         <Route path="/pay" element={<PaymentPortal />} />
         <Route path="/admin/payments" element={<PaymentPortal admin />} />
         <Route path="/instant-services" element={<InstantApiCustomerPortal />} />
-        <Route path="/api-control/login" element={<ApiControlPortal />} />
-        <Route path="/api-control" element={<ApiControlPortal />} />
         <Route path="/admin/instant-api" element={<InstantApiAdminPortal />} />
         <Route path="/admin/api-instant-services" element={<InstantApiAdminPortal />} />
         <Route path="/admin/login" element={<AdminPage />} />
