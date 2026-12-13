@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
-import { normalizeRcPdfInput, parseProviderCost, isValidRcPdfBase64 } from "../_shared/rc_pdf.ts";
+import { parseProviderCost } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput, normalizeAadhaarToPanResult } from "../_shared/aadhaar_to_pan.ts";
@@ -9,7 +9,6 @@ import { normalizeLlPdfInput, isValidLlPdfBase64 } from "../_shared/ll_pdf.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
 
 const ORIGINS = new Set(["https://babacybercafe.in", "https://www.babacybercafe.in"]);
-const SMM_BASE_HOST = "api.smmtopserver.shop";
 const DEVLOPER_HOST = "dip.salmacyber.shop";
 const encoder = new TextEncoder();
 
@@ -102,78 +101,43 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl-pdf" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" {
+function assertProviderConfiguration(service: Service): "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
-  if (endpoint.protocol !== "https:" || endpoint.port || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
-    throw new Error("Provider endpoint is not a valid approved HTTPS endpoint.");
+  if (endpoint.protocol !== "https:" || endpoint.hostname !== DEVLOPER_HOST ||
+      endpoint.port || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+    throw new Error("Only the configured Developer API HTTPS host is approved.");
   }
-  if (endpoint.hostname === DEVLOPER_HOST) {
-    if (service.slug === "vahan-to-mobile" &&
-        endpoint.pathname === "/api/v1/vahan_to_mobile.php" &&
-        service.http_method.toUpperCase() === "GET" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-vahan";
-    if (service.slug === "vehicle-rc-pdf" &&
-        endpoint.pathname === "/api/v1/rc_pdf.php" &&
-        service.http_method.toUpperCase() === "GET" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-rc";
-    if (service.slug === "voter-mobile-link" &&
-        endpoint.pathname === "/api/v1/voter_mobile_link.php" &&
-        service.http_method.toUpperCase() === "POST" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-voter-mobile-link";
-    if (service.slug === "aadhaar-to-pan" &&
-        endpoint.pathname === "/api/v1/aadhaar_to_pan.php" &&
-        service.http_method.toUpperCase() === "POST" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-aadhaar-to-pan";
-    if (service.slug === "pan-details" &&
-        endpoint.pathname === "/api/v1/pan_details.php" &&
-        service.http_method.toUpperCase() === "POST" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-pan-details";
-    if (service.slug === "learner-licence-pdf" &&
-        endpoint.pathname === "/api/v1/ll_pdf.php" &&
-        service.http_method.toUpperCase() === "POST" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-ll-pdf";
-    if (service.slug === "driving-licence-hd-pdf" &&
-        endpoint.pathname === "/api/v1/dl_pdf.php" &&
-        service.http_method.toUpperCase() === "POST" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-dl-pdf";
-    throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
+  const method = service.http_method.toUpperCase();
+  if (service.api_key_secret_name !== "DEVLOPER_API_KEY") {
+    throw new Error("Developer API credential configuration is not approved.");
   }
-  if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
-  const paths: Record<string, { path: string; method: string; secret: string }> = {
-    "voter-mobile-link": { path: "/api/voter-mobile-link.php", method: "POST", secret: "INSTANT_API_VOTER_MOBILE_LINK_KEY" },
-    "aadhaar-to-pan": { path: "/api/aadhaar-to-pan.php", method: "GET", secret: "INSTANT_API_AADHAAR_TO_PAN_KEY" },
-    "pan-verification": { path: "/api/pan-verification.php", method: "GET", secret: "INSTANT_API_PAN_VERIFICATION_KEY" },
-    "vehicle-rc-pdf": { path: "/api/rc-pdf.php", method: "GET", secret: "INSTANT_API_VEHICLE_RC_PDF_KEY" },
-    "number-details": { path: "/api/number-details.php", method: "GET", secret: "INSTANT_API_NUMBER_DETAILS_KEY" },
-    "driving-licence-hd-pdf": { path: "/api/dl-hd-pdf.php", method: "GET", secret: "INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY" },
-    "voter-status": { path: "/api/voter-status.php", method: "GET", secret: "INSTANT_API_VOTER_STATUS_KEY" },
+  const allowed: Record<string, { path: string; method: string; config: "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" }> = {
+    "vahan-to-mobile": { path: "/api/v1/vahan_to_mobile.php", method: "GET", config: "devloper-vahan" },
+    "voter-mobile-link": { path: "/api/v1/voter_mobile_link.php", method: "POST", config: "devloper-voter-mobile-link" },
+    "aadhaar-to-pan": { path: "/api/v1/aadhaar_to_pan.php", method: "POST", config: "devloper-aadhaar-to-pan" },
+    "pan-details": { path: "/api/v1/pan_details.php", method: "POST", config: "devloper-pan-details" },
+    "learner-licence-pdf": { path: "/api/v1/ll_pdf.php", method: "POST", config: "devloper-ll-pdf" },
+    "driving-licence-hd-pdf": { path: "/api/v1/dl_pdf.php", method: "POST", config: "devloper-dl-pdf" },
   };
-  const expected = paths[service.slug];
-  if (!expected || endpoint.pathname !== expected.path ||
-      service.http_method.toUpperCase() !== expected.method ||
-      service.api_key_secret_name !== expected.secret) {
-    throw new Error("Provider endpoint, method, or credential name does not match the verified service contract.");
+  const expected = allowed[service.slug];
+  if (!expected || endpoint.pathname !== expected.path || method !== expected.method) {
+    throw new Error("Developer API endpoint or method is not verified. Payment must not be collected.");
   }
-  return "smm";
+  return expected.config;
 }
 function validateInput(slug: string, input: Record<string, unknown>) {
   const fields: Record<string, string[]> = {
     "voter-mobile-link": ["epic_no", "mobile_no"],
     "aadhaar-to-pan": ["aadhaar_number"],
-    "pan-verification": ["pan"],
-    "vehicle-rc-pdf": ["rcno"],
-    "number-details": ["mobileNumber"],
     "driving-licence-hd-pdf": ["dl", "dob"],
     "vahan-to-mobile": ["vrn"],
-    "voter-status": ["epic"],
   };
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
   if (slug === "learner-licence-pdf") return normalizeLlPdfInput(input);
-  if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   if (slug === "driving-licence-hd-pdf") return normalizeDlPdfInput(input);
   const required = fields[slug];
   if (!required) throw new Error("Unsupported service.");
@@ -184,9 +148,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
     output[field] = value.trim();
   }
   if (slug === "aadhaar-to-pan" && !/^\d{12}$/.test(output.aadhaar_number)) throw new Error("Enter a valid 12-digit Aadhaar number.");
-  if (slug === "pan-verification" && !/^[A-Z]{5}\d{4}[A-Z]$/.test(output.pan.toUpperCase())) throw new Error("Enter a valid PAN format.");
   if (slug === "voter-mobile-link" && !/^\d{10}$/.test(output.mobile_no.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
-  if (slug === "number-details" && !/^\d{10}$/.test(output.mobileNumber.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "driving-licence-hd-pdf" && !/^\d{2}-\d{2}-\d{4}$/.test(output.dob)) throw new Error("Date of birth must be DD-MM-YYYY.");
   if (slug === "vahan-to-mobile") {
     output.vrn = output.vrn.replace(/\s+/g, "").toUpperCase();
@@ -199,10 +161,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const endpoint = new URL(service.endpoint_url);
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
-  const providerInput = providerConfig === "devloper-rc"
-    ? { vehicle_number: input.rcno, type: input.chiptype === "1" ? "chip" : "nonchip" }
-    : input;
-  const params = new URLSearchParams(providerInput);
+  const params = new URLSearchParams(input);
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
   const requestInit: RequestInit = {
@@ -220,16 +179,13 @@ async function callProvider(service: Service, input: Record<string, string>) {
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
-  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" ||
-      service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf") {
-    // Preserve the existing SMM GET contract until its Developer API replacement is verified.
+  } else if (providerConfig === "devloper-vahan") {
+    // This provider's documented GET contract requires api_key and vrn query parameters.
+    // The gateway redacts request URLs and never returns the provider URL to clients.
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
-    // PAN Verification's executable cURL examples use Bearer auth.
-    // Do not also place the credential in the URL query string.
-    headers.set("Authorization", "Bearer " + apiKey);
-    url += "?" + params.toString();
+    throw new Error("No approved Developer API transport exists for this service.");
   }
   const response = await fetch(url, requestInit);
   if (!response.ok && isDefinitiveProviderFailure(response.status)) {
@@ -238,7 +194,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
   const contentType = response.headers.get("content-type") || "";
   const raw = await response.text();
-  const maxResponseBytes = service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
+  const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
   if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
@@ -250,7 +206,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
+      ((service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
@@ -316,26 +272,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     }
     return normalized;
   }
-  if (providerConfig === "devloper-rc" && service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
-    const record = result as Record<string, unknown>;
-    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
-    const rcPdf = data.rc_pdf && typeof data.rc_pdf === "object" ? data.rc_pdf as Record<string, unknown> : {};
-    const pdf = typeof rcPdf.pdf_base64 === "string" ? rcPdf.pdf_base64 : "";
-    if (!isValidRcPdfBase64(pdf)) {
-      return { __provider_failed: true, provider_error: "Provider returned an invalid RC PDF document." };
-    }
-    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    return {
-      success: true,
-      status: "success",
-      message: typeof record.message === "string" ? record.message.slice(0, 120) : "RC PDF retrieved successfully.",
-      vehicle_number: typeof rcPdf.vehicle_number === "string" ? rcPdf.vehicle_number : input.rcno,
-      type: rcPdf.type === "chip" ? "chip" : "nonchip",
-      pdf_base64: pdf,
-      pdf_size: typeof rcPdf.pdf_size === "number" ? rcPdf.pdf_size : null,
-      cost_deducted: meta.charged,
-    };
-  }
+
   return result;
 }
 type InstantOrder = { id: string; service_slug: string; request_ciphertext: string; status: string; customer_price: number; razorpay_payment_id?: string | null };

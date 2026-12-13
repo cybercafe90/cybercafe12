@@ -1,6 +1,6 @@
 const MAX_RC_PDF_BASE64_LENGTH = 14_000_000;
 
-/** Normalize the legacy customer form and preserve the SMM Top Server request contract. */
+/** Normalize and validate the customer vehicle-registration form. */
 export function normalizeRcPdfInput(input: Record<string, unknown>): Record<string, string> {
   const raw = typeof input.rcno === "string"
     ? input.rcno
