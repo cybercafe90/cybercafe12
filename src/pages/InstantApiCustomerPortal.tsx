@@ -14,6 +14,7 @@ const fields: Record<string, { name: string; label: string; placeholder: string;
   "voter-mobile-link": [{ name: "epic_no", label: "Voter EPIC number", placeholder: "Enter EPIC number" }, { name: "mobile_no", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel" }],
   "aadhaar-to-pan": [{ name: "aadhaar_number", label: "Aadhaar number", placeholder: "12-digit Aadhaar number" }],
   "pan-verification": [{ name: "pan", label: "PAN number", placeholder: "ABCDE1234F" }],
+  "pan-details": [{ name: "pan", label: "PAN number", placeholder: "10-character PAN number", type: "text" }],
   "vehicle-rc-pdf": [{ name: "rcno", label: "Vehicle registration number", placeholder: "Enter RC number" }, { name: "cardtype", label: "Card type (optional)", placeholder: "Default" }, { name: "chiptype", label: "Chip type (optional)", placeholder: "Default" }],
   "number-details": [{ name: "mobileNumber", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel" }],
   "driving-licence-hd-pdf": [{ name: "dl", label: "Driving licence number", placeholder: "Enter DL number" }, { name: "dob", label: "Date of birth", placeholder: "DD-MM-YYYY" }],
