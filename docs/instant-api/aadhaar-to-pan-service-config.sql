@@ -5,7 +5,7 @@ begin;
 update public.instant_api_services
 set provider_name = 'Developer API',
     endpoint_url = 'https://dip.salmacyber.shop/api/v1/aadhaar_to_pan.php',
-    http_method = 'GET',
+    http_method = 'POST',
     api_key_secret_name = 'DEVLOPER_API_KEY',
     provider_cost = 3.50,
     is_enabled = false,
