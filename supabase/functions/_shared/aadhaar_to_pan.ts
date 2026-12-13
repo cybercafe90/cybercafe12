@@ -9,8 +9,8 @@ function verhoeffValid(value: string): boolean {
 
 export function normalizeAadhaarToPanInput(input: Record<string, unknown>): Record<string, string> {
   const raw = typeof input.aadhaar_number === "string" ? input.aadhaar_number : "";
-  const aadhaar = raw.replace(/\\D/g, "");
-  if (!/^\\d{12}$/.test(aadhaar) || !verhoeffValid(aadhaar)) {
+  const aadhaar = raw.replace(/\D/g, "");
+  if (!/^\d{12}$/.test(aadhaar) || !verhoeffValid(aadhaar)) {
     throw new Error("Enter a valid 12-digit Aadhaar number.");
   }
   return { aadhaar_number: aadhaar };
