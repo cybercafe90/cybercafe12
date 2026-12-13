@@ -152,3 +152,18 @@ The supplied API documentation confirms:
 - The draft service configuration is `docs/instant-api/dl-pdf-service-config.sql`; it is disabled and `authorization_verified=false` until separately approved and tested.
 
 **Privacy/activation blocker:** the provider's documented GET contract sends the DL number, date of birth and API key in the query string. Confirm POST support with the provider. If GET is the only supported method, document the provider's URL-log access/retention controls before activation. No provider call, secret update, database write, or deployment is part of this branch.
+
+
+## Developer API — Voter Mobile Link
+
+- Service slug: `voter-mobile-link`.
+- Endpoint: `https://dip.salmacyber.shop/api/v1/voter_mobile_link.php`.
+- Supported provider methods: GET and POST. Integration uses **POST** with `application/x-www-form-urlencoded` body to keep EPIC, mobile number and API key out of URL/access logs.
+- Body fields: `api_key`, `epic` (10-character alphanumeric EPIC, uppercased), and `mobile` (10 digits).
+- Shared server-side secret: `DEVLOPER_API_KEY`.
+- Provider cost: ₹10 per hit. Customer selling price is intentionally not changed by this integration; preserve the existing service price until the owner approves any price change.
+- Success must include `status: "success"`, `verification_status: "SUCCESS"`, and `data.voter.epic`, `data.voter.mobile`. The adapter requires exact EPIC and mobile match with the submitted values before reporting success.
+- Customer output includes the verified EPIC/mobile and the provider's name/state/message fields when present. Provider wallet balances and provider metadata are not exposed to the customer. Actual provider charge is retained only for internal reconciliation.
+- Service remains disabled/unverified in the draft configuration until provider credential, authorization, and price/margin checks are completed.
+
+**Privacy:** the provider supports POST, so this integration deliberately avoids sending voter identifiers or the API key in the URL query string. The customer portal still requires consent and lawful-purpose confirmation.
