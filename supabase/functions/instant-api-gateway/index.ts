@@ -168,11 +168,16 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const params = new URLSearchParams(input);
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
-  let body: string | undefined;
+  const requestInit: RequestInit = {
+    method: service.http_method,
+    headers,
+    signal: AbortSignal.timeout(25000),
+    redirect: "error",
+  };
   if (service.slug === "voter-mobile-link") {
     params.set("api_key", apiKey);
     headers.set("Content-Type", "application/x-www-form-urlencoded");
-    body = params.toString();
+    requestInit.body = params.toString();
   } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
@@ -182,7 +187,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     headers.set("Authorization", "Bearer " + apiKey);
     url += "?" + params.toString();
   }
-  const response = await fetch(url, { method: service.http_method, headers, ...(body ? { body } : {}), signal: AbortSignal.timeout(25000), redirect: "error" });
+  const response = await fetch(url, requestInit);
   if (!response.ok && isDefinitiveProviderFailure(response.status)) {
     return { __provider_failed: true, provider_error_code: "provider_http_" + response.status };
   }
