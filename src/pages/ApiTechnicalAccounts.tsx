@@ -6,15 +6,8 @@ import { Link } from "react-router-dom";
 
 type Operator = { user_id: string; email: string | null; access_role: "api_admin" | "developer" | "support_operator"; is_active: boolean; created_at: string };
 
-const roleLabels: Record<Operator["access_role"], string> = {
-  api_admin: "API Administrator",
-  developer: "Developer",
-  support_operator: "Support Operator",
-};
-
 export default function ApiTechnicalAccounts() {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Operator["access_role"]>("developer");
   const [items, setItems] = useState<Operator[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -24,8 +17,19 @@ export default function ApiTechnicalAccounts() {
   const call = useCallback(async (action: string, payload: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Supabase is not configured.");
     const { data, error: invokeError } = await supabase.functions.invoke("api-technical-accounts", { body: { action, ...payload } });
-    if (invokeError) throw new Error(invokeError.message);
-    if (data?.error) throw new Error(data.error);
+    if (invokeError) {
+      const context = (invokeError as Error & { context?: Response }).context;
+      if (context instanceof Response) {
+        try {
+          const body = await context.clone().json() as { error?: string; code?: string };
+          if (body.error) throw new Error(body.code ? body.error + " (" + body.code + ")" : body.error);
+        } catch (reason) {
+          if (reason instanceof Error && reason.message !== "Unexpected end of JSON input") throw reason;
+        }
+      }
+      throw new Error(invokeError.message + ". Please retry; if it continues, check the detailed error below in Supabase logs.");
+    }
+    if (data?.error) throw new Error(data.code ? data.error + " (" + data.code + ")" : data.error);
     return data;
   }, []);
 
@@ -41,7 +45,7 @@ export default function ApiTechnicalAccounts() {
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
-      const data = await call("invite", { email: email.trim().toLowerCase(), access_role: role });
+      const data = await call("invite", { email: email.trim().toLowerCase() });
       setNotice(data.message ?? "Invitation sent. The operator must use the email invitation to set a password.");
       setEmail(""); await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Invitation failed."); }
@@ -60,18 +64,17 @@ export default function ApiTechnicalAccounts() {
   }
 
   return <section className="api-accounts" aria-labelledby="api-accounts-title">
-    <div className="api-accounts-heading"><div><span className="ia-eyebrow">OWNER ADMINISTRATION</span><h2 id="api-accounts-title">Technical operator accounts</h2><p>Create and control secure logins for your API support team.</p></div><div className="api-account-heading-actions"><Link className="ia-button ia-button-muted" to="/api-control/login">Open operator login</Link><button className="ia-button ia-button-muted" type="button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button></div></div>
+    <div className="api-accounts-heading"><div><span className="ia-eyebrow">OWNER ADMINISTRATION</span><h2 id="api-accounts-title">API operator accounts</h2><p>Create one unified technical operator login with access to API operations.</p></div><div className="api-account-heading-actions"><Link className="ia-button ia-button-muted" to="/api-control/login">Open operator login</Link><button className="ia-button ia-button-muted" type="button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button></div></div>
     {error && <p className="ia-alert ia-error" role="alert">{error}</p>}
     {notice && <p className="ia-alert ia-success" role="status">{notice}</p>}
-    <form className="api-account-form" onSubmit={createAccount}>
-      <label>Operator email<input type="email" required maxLength={254} autoComplete="off" value={email} onChange={event => setEmail(event.target.value)} placeholder="developer@example.com"/></label>
-      <label>Access role<select value={role} onChange={event => setRole(event.target.value as Operator["access_role"])}><option value="developer">Developer – API configuration and testing</option><option value="api_admin">API Administrator – technical operations</option><option value="support_operator">Support Operator – diagnostics and logs</option></select></label>
-      <button className="ia-button" type="submit" disabled={busy || !email.trim()}><UserPlus size={15}/>{busy ? "Working…" : "Create account & send invitation"}</button>
+    <form className="api-account-form api-account-form-single" onSubmit={createAccount}>
+      <label>Operator email<input type="email" required maxLength={254} autoComplete="off" value={email} onChange={event => setEmail(event.target.value)} placeholder="operator@example.com"/></label>
+      <button className="ia-button" type="submit" disabled={busy || !email.trim()}><UserPlus size={15}/>{busy ? "Creating…" : "Create API operator & send invitation"}</button>
     </form>
-    <p className="api-account-note"><ShieldCheck size={15}/> Private invitations only. No public sign-up. Operators set their own password through the secure Supabase invitation email.</p>
-    <div className="api-account-list"><div className="api-account-list-head"><b>Registered operators</b><span>{items.length} accounts</span></div>
-      {loading ? <p className="api-account-empty">Loading accounts…</p> : items.length === 0 ? <p className="api-account-empty">No technical operator accounts yet.</p> : items.map(item => <div className="api-account-row" key={item.user_id}>
-        <div className="api-account-avatar"><Mail size={16}/></div><div className="api-account-meta"><b>{item.email ?? "Invited operator"}</b><small>{roleLabels[item.access_role]} · {item.is_active ? "Active" : "Suspended"}</small></div>
+    <p className="api-account-note"><ShieldCheck size={15}/> One account type: API Operator. It is the unified account for API administration, development and support. Private invitation only; the operator sets their own password by email.</p>
+    <div className="api-account-list"><div className="api-account-list-head"><b>Registered API operators</b><span>{items.length} accounts</span></div>
+      {loading ? <p className="api-account-empty">Loading accounts…</p> : items.length === 0 ? <p className="api-account-empty">No API operator accounts yet.</p> : items.map(item => <div className="api-account-row" key={item.user_id}>
+        <div className="api-account-avatar"><Mail size={16}/></div><div className="api-account-meta"><b>{item.email ?? "Invited operator"}</b><small>API Operator · {item.is_active ? "Active" : "Suspended"}</small></div>
         <span className={item.is_active ? "api-account-status active" : "api-account-status"}>{item.is_active ? "Active" : "Suspended"}</span>
         <button className="api-account-action" type="button" onClick={() => void toggle(item)} disabled={busy}><UserX size={14}/>{item.is_active ? "Suspend" : "Reactivate"}</button>
       </div>)}
