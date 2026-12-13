@@ -13,7 +13,7 @@ values
    'Verify PAN holder name, date of birth and gender using a 10-character PAN number. Provider contract documented; activation pending review.',
    'Developer API',
    'https://dip.salmacyber.shop/api/v1/pan_details.php',
-   'GET',
+   'POST',
    'DEVLOPER_API_KEY',
    4.00,
    50.00,
