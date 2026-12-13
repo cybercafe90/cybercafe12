@@ -20,7 +20,7 @@ set
     when 'pan-details' then 'POST'
     when 'learner-licence-pdf' then 'POST'
     when 'driving-licence-hd-pdf' then 'POST'
-    when 'vehicle-rc-pdf' then 'UNVERIFIED'
+    when 'vehicle-rc-pdf' then 'GET' -- Stored only to satisfy the catalogue constraint; the gateway does not allowlist this unverified endpoint
     when 'vahan-to-mobile' then 'GET'
     else 'GET'
   end,
@@ -56,8 +56,9 @@ begin
   if exists (
     select 1
     from public.instant_api_services
-    where endpoint_url ilike '%smmtopserver%'
+    where provider_name <> 'Developer API'
        or api_key_secret_name <> 'DEVLOPER_API_KEY'
+       or (endpoint_url is not null and endpoint_url not like 'https://dip.salmacyber.shop/%')
   ) then
     raise exception 'Instant API provider cutover incomplete: legacy provider configuration remains';
   end if;
