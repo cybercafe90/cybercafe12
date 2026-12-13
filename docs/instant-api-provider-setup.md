@@ -9,17 +9,17 @@ The eight configured provider credentials are:
 | Service | Supabase Edge Function secret | Provider endpoint | Method |
 |---|---|---|---|
 | Voter Mobile Link | `INSTANT_API_VOTER_MOBILE_LINK_KEY` | `/api/voter-mobile-link.php` | POST |
-| Aadhaar to PAN | `INSTANT_API_AADHAAR_TO_PAN_KEY` | `/api/aadhaar-to-pan.php` | GET |
+| Aadhaar to PAN | `DEVLOPER_API_KEY` | `/api/v1/aadhaar_to_pan.php` | POST |
 | PAN Verification | `INSTANT_API_PAN_VERIFICATION_KEY` | `/api/pan-verification.php` | GET |
 | Mobile Number Details | `INSTANT_API_NUMBER_DETAILS_KEY` | `/api/number-details.php` | GET |
 | Vehicle RC PDF | `DEVLOPER_API_KEY` | `https://dip.salmacyber.shop/api/v1/rc_pdf.php` | Not verified — disabled |
 | Vahan to Mobile | `DEVLOPER_API_KEY` | `https://dip.salmacyber.shop/api/v1/vahan_to_mobile.php` | GET |
-| DL HD PDF | `INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY` | `/api/dl-hd-pdf.php` | GET |
+| DL HD PDF | `DEVLOPER_API_KEY` | `/api/v1/dl_pdf.php` | POST |
 | Voter Status | `INSTANT_API_VOTER_STATUS_KEY` | `/api/voter-status.php` | GET |
 
 Provider host: `https://api.smmtopserver.shop`.
 
-The six SMM Top Server services use their own individual SMM secrets. DEVLOPER uses the shared `DEVLOPER_API_KEY` secret for its documented and inventoried endpoints. Every key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN and Mobile Number Details, the SMM Top Server specification uses an `api_key` form/query parameter. For PAN Verification, Vehicle RC PDF, DL HD PDF and Voter Status, the SMM Top Server specification uses a Bearer Authorization header. DEVLOPER Vahan to Mobile uses GET with `api_key` and `vrn` query parameters and returns `success: true`, `status: "200"`, `mobile`, and `application_no`. Its provider billing fields (`amount` and `balance_left`) are removed before customer delivery. Only this exact DEVLOPER hostname and path are allowlisted; other services remain on their existing provider adapter. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
+The six SMM Top Server services use their own individual SMM secrets. DEVLOPER uses the shared `DEVLOPER_API_KEY` secret for its documented and inventoried endpoints. Every key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN, PAN Details, Learner Licence PDF and Driving Licence PDF, the Developer API uses an `api_key` form parameter in POST bodies; the gateway never puts those identifiers or keys in URLs. For PAN Verification, Vehicle RC PDF, DL HD PDF and Voter Status, the SMM Top Server specification uses a Bearer Authorization header. DEVLOPER Vahan to Mobile uses GET with `api_key` and `vrn` query parameters and returns `success: true`, `status: "200"`, `mobile`, and `application_no`. Its provider billing fields (`amount` and `balance_left`) are removed before customer delivery. Only this exact DEVLOPER hostname and path are allowlisted; other services remain on their existing provider adapter. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
 
 Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/dyzyfugxzsdvboxerbxv/functions/secrets) to manage values. Never paste secret values into GitHub, SQL, browser code, `VITE_*` variables, support messages or chat. Do not send secret values to anyone. Rotate any key that has been exposed.
 
@@ -181,3 +181,8 @@ The supplied API documentation confirms:
 - Draft configuration: `docs/instant-api/aadhaar-to-pan-service-config.sql`. It keeps the service disabled and `authorization_verified=false`; it is not applied to any database.
 
 **Privacy/activation blocker:** the only documented method is GET, placing Aadhaar and the API key in the upstream query string. The gateway does not log the request URL or raw response, but upstream provider/proxy logs may retain them. Ask the provider to confirm POST support and, if unavailable, document access controls, retention and deletion for URL/access logs before activation. This service handles Aadhaar and PAN data; require explicit consent and a lawful purpose, minimize retention, and do not expose raw identifiers in analytics or logs. No provider call, secret change, database write, merge or production deployment is included in this branch.
+
+
+## Developer API privacy transport confirmation
+
+The provider has confirmed that GET and POST are both supported. The gateway deliberately uses form-encoded POST for Aadhaar-to-PAN, PAN Details, Learner Licence PDF, Driving Licence PDF and Voter Mobile Link so Aadhaar, PAN, licence identifiers, date of birth, EPIC, mobile numbers and the shared API key do not appear in URL query strings. The server allowlist requires POST for these four Developer API services. Existing SMM routes remain on their separately verified contracts.
