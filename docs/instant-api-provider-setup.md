@@ -14,11 +14,11 @@ Shared Supabase Edge Function secret: `DEVLOPER_API_KEY`.
 | `learner-licence-pdf` | `/api/v1/ll_pdf.php` | POST form body | Configured; provider authorization/live test pending |
 | `driving-licence-hd-pdf` | `/api/v1/dl_pdf.php` | POST form body | Configured; provider authorization/live test pending |
 | `vahan-to-mobile` | `/api/v1/vahan_to_mobile.php` | GET | Configured; authorization and pricing review pending |
-| `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` | Not enabled | Endpoint inventoried; request/response protocol and cost require provider confirmation |
+| `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` | GET query | Contract documented: `vehicle_number`, optional `type=chip|nonchip`; PDF at `data.rc_pdf.pdf_base64`; ₹7 cost; remains disabled pending synthetic live test |
 
 The provider confirmed GET and POST support for Aadhaar-to-PAN, PAN Details, Learner Licence PDF and Driving Licence PDF. The gateway uses POST form bodies for these services to keep personal identifiers and the API key out of URL query strings. Voter Mobile Link also uses POST. Vahan-to-Mobile uses the documented GET contract with `api_key` and `vrn`; its provider billing fields are stripped from customer output.
 
-The RC PDF path is recorded but deliberately excluded from the executable allowlist until its method, request fields, authentication placement, PDF response shape, size limit and provider cost are confirmed. It must not be enabled or charged until that contract is reviewed.
+Vehicle RC PDF contract supplied by the owner: GET with `api_key`, required `vehicle_number`, and optional `type` (`chip` or `nonchip`, default `nonchip`). Success is `status: "success"`; the PDF is Base64 at `data.rc_pdf.pdf_base64`, with `pdf_size`; provider charge is reported as `_meta.charged` and the documented reference is ₹7. The gateway validates the PDF signature, caps the response size, strips billing metadata from customer output, and records actual provider charge internally. It remains disabled until a provider-approved synthetic live test and authorization review are complete.
 
 ## Retired catalogue services
 
