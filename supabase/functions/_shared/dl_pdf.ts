@@ -39,3 +39,40 @@ export function isValidDlPdfBase64(value: string): boolean {
     return false;
   }
 }
+
+
+/** Verify the provider result belongs to the exact requested licence and date of birth. */
+export function normalizeDlPdfResult(
+  value: unknown,
+  input: Record<string, string>,
+): Record<string, unknown> | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.status !== "string" || record.status.toLowerCase() !== "success" ||
+      record.verification_status !== "SUCCESS") return null;
+  const data = record.data && typeof record.data === "object"
+    ? record.data as Record<string, unknown> : {};
+  const dl = data.dl && typeof data.dl === "object"
+    ? data.dl as Record<string, unknown> : {};
+  const returnedNumber = typeof dl.dl_number === "string"
+    ? dl.dl_number.trim().toUpperCase().replace(/\s+/g, "") : "";
+  const returnedDob = typeof dl.dob === "string" ? dl.dob.trim() : "";
+  const requestedNumber = (input.dl_number || input.dl || "").trim().toUpperCase().replace(/\s+/g, "");
+  const requestedDob = (input.dob || "").trim();
+  const pdf = typeof dl.pdf_base64 === "string" ? dl.pdf_base64 : "";
+  if (!returnedNumber || returnedNumber !== requestedNumber ||
+      !returnedDob || returnedDob !== requestedDob || !isValidDlPdfBase64(pdf)) return null;
+  const meta = record._meta && typeof record._meta === "object"
+    ? record._meta as Record<string, unknown> : {};
+  return {
+    success: true,
+    status: "success",
+    verification_status: "SUCCESS",
+    message: "Driving licence PDF retrieved successfully.",
+    dl_number: returnedNumber,
+    dob: returnedDob,
+    pdf_base64: pdf,
+    pdf_size: typeof dl.pdf_size === "number" && Number.isFinite(dl.pdf_size) ? dl.pdf_size : null,
+    cost_deducted: typeof meta.charged === "number" || typeof meta.charged === "string" ? meta.charged : null,
+  };
+}

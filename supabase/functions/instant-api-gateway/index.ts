@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
 import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
-import { normalizeDlPdfInput, isValidDlPdfBase64 } from "../_shared/dl_pdf.ts";
+import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput } from "../_shared/aadhaar_to_pan.ts";
 import { normalizePanDetailsInput, normalizePanDetailsResult } from "../_shared/pan_details.ts";
@@ -102,7 +102,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" {
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl-pdf" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -118,10 +118,6 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/rc_pdf.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-rc";
-    if (service.slug === "driving-licence-hd-pdf" &&
-        endpoint.pathname === "/api/v1/dl_pdf.php" &&
-        service.http_method.toUpperCase() === "GET" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-dl";
     if (service.slug === "voter-mobile-link" &&
         endpoint.pathname === "/api/v1/voter_mobile_link.php" &&
         service.http_method.toUpperCase() === "GET" &&
@@ -138,6 +134,10 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/ll_pdf.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-ll-pdf";
+    if (service.slug === "driving-licence-hd-pdf" &&
+        endpoint.pathname === "/api/v1/dl_pdf.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-dl-pdf";
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
   if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
@@ -322,24 +322,11 @@ async function callProvider(service: Service, input: Record<string, string>) {
     };
   }
   if (service.slug === "driving-licence-hd-pdf" && result && typeof result === "object") {
-    const record = result as Record<string, unknown>;
-    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
-    const dl = data.dl && typeof data.dl === "object" ? data.dl as Record<string, unknown> : {};
-    const pdf = typeof dl.pdf_base64 === "string" ? dl.pdf_base64 : "";
-    if (!isValidDlPdfBase64(pdf)) {
-      return { __provider_failed: true, provider_error: "Provider returned an invalid driving licence PDF document." };
+    const normalized = normalizeDlPdfResult(result, input);
+    if (!normalized) {
+      return { __provider_failed: true, provider_error: "Provider returned an unverified or invalid driving licence PDF." };
     }
-    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    return {
-      success: true,
-      status: "success",
-      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Driving licence PDF retrieved successfully.",
-      dl_number: typeof dl.dl_number === "string" ? dl.dl_number : input.dl_number,
-      dob: typeof dl.dob === "string" ? dl.dob : input.dob,
-      pdf_base64: pdf,
-      pdf_size: typeof dl.pdf_size === "number" ? dl.pdf_size : null,
-      cost_deducted: meta.charged,
-    };
+    return normalized;
   }
   if (service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
     const record = result as Record<string, unknown>;

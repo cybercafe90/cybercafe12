@@ -139,3 +139,16 @@ The supplied API documentation confirms:
 - Draft service SQL: `docs/instant-api/ll-pdf-service-config.sql`; it keeps the service disabled and `authorization_verified=false`. It has not been applied to any database.
 
 **Privacy/activation blocker:** the documented GET contract places both the application identifier and API key in the upstream query string, which may be retained in provider URL/access logs. Ask the provider whether POST with a request body is supported. If GET is the only option, complete a documented privacy and provider-log retention review before activation. No provider call, secret change, database write, or deployment is included in this branch.
+
+
+## DEVLOPER Driving Licence HD PDF — confirmed integration contract
+
+- Service slug: `driving-licence-hd-pdf`; endpoint: `https://dip.salmacyber.shop/api/v1/dl_pdf.php`.
+- Method: GET; query parameters: `api_key`, `dl_number`, and `dob` (DD-MM-YYYY).
+- Credential: shared Supabase Edge Function secret `DEVLOPER_API_KEY`.
+- Success must report `status: "success"`, top-level `verification_status: "SUCCESS"`, and `data.dl.dl_number`, `data.dl.dob`, `data.dl.pdf_base64`, and `data.dl.pdf_size`.
+- The adapter checks that the returned DL number and DOB exactly match the submitted values, validates bounded Base64 and the decoded `%PDF-` signature, and discards provider balance metadata. Provider charge is retained only in the internal order result for reconciliation; the customer-safe response removes it.
+- Provider cost reference: ₹6; customer price: ₹86; gross margin before payment fees: ₹80.
+- The draft service configuration is `docs/instant-api/dl-pdf-service-config.sql`; it is disabled and `authorization_verified=false` until separately approved and tested.
+
+**Privacy/activation blocker:** the provider's documented GET contract sends the DL number, date of birth and API key in the query string. Confirm POST support with the provider. If GET is the only supported method, document the provider's URL-log access/retention controls before activation. No provider call, secret update, database write, or deployment is part of this branch.
