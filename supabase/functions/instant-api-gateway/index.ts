@@ -211,19 +211,18 @@ async function callProvider(service: Service, input: Record<string, string>) {
     signal: AbortSignal.timeout(25000),
     redirect: "error",
   };
-  const sensitivePostServices = new Set([
-    "voter-mobile-link",
-    "aadhaar-to-pan",
-    "pan-details",
-    "learner-licence-pdf",
-    "driving-licence-hd-pdf",
-  ]);
-  if (sensitivePostServices.has(service.slug)) {
+  const usesDeveloperPost = providerConfig === "devloper-aadhaar-to-pan" ||
+    providerConfig === "devloper-pan-details" ||
+    providerConfig === "devloper-ll-pdf" ||
+    providerConfig === "devloper-dl-pdf";
+  if (service.slug === "voter-mobile-link" || usesDeveloperPost) {
     // Send personal identifiers and the provider credential in the POST body, never in URL/access logs.
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
-  } else if (service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf") {
+  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" ||
+      service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf") {
+    // Preserve the existing SMM GET contract until its Developer API replacement is verified.
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
