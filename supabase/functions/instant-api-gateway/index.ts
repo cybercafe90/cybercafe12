@@ -3,6 +3,7 @@ import { customerSafeResult } from "../_shared/customer_safe.ts";
 import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, isValidDlPdfBase64 } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput } from "../_shared/voter_mobile_link.ts";
+import { normalizeAadhaarToPanInput } from "../_shared/aadhaar_to_pan.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
 
 const ORIGINS = new Set(["https://babacybercafe.in", "https://www.babacybercafe.in"]);
@@ -99,7 +100,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" {
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -123,6 +124,10 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/voter_mobile_link.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-voter-mobile-link";
+    if (service.slug === "aadhaar-to-pan" &&
+        endpoint.pathname === "/api/v1/aadhaar_to_pan.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-aadhaar-to-pan";
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
   if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
@@ -155,6 +160,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
     "voter-status": ["epic"],
   };
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
+  if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   if (slug === "driving-licence-hd-pdf") return normalizeDlPdfInput(input);
   const required = fields[slug];
@@ -185,7 +191,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
   let body: string | undefined;
-  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link") {
+  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
@@ -213,7 +219,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link") && providerState === "success");
+      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
@@ -222,6 +228,24 @@ async function callProvider(service: Service, input: Record<string, string>) {
       }
       return { __provider_failed: true, provider_error: typeof record.message === "string" ? record.message.slice(0, 120) : "Provider did not confirm success." };
     }
+  }
+  if (service.slug === "aadhaar-to-pan" && result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
+    const details = data.aadhaar_to_pan && typeof data.aadhaar_to_pan === "object" ? data.aadhaar_to_pan as Record<string, unknown> : {};
+    const pan = typeof details.pan_number === "string" ? details.pan_number.trim().toUpperCase() : "";
+    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
+    if (details.linked !== true || !/^[A-Z]{5}\\d{4}[A-Z]$/.test(pan)) {
+      return { __provider_failed: true, provider_error: "The provider could not confirm a valid linked PAN for this Aadhaar." };
+    }
+    return {
+      success: true,
+      status: "success",
+      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Linked PAN retrieved successfully.",
+      pan_number: pan,
+      linked: true,
+      cost_deducted: meta.charged,
+    };
   }
   if (service.slug === "voter-mobile-link" && result && typeof result === "object") {
     const record = result as Record<string, unknown>;
