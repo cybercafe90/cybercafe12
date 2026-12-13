@@ -39,8 +39,8 @@ export function isValidRcPdfBase64(value: string): boolean {
 export function normalizeDeveloperRcPdfInput(input: Record<string, unknown>): Record<string, string> {
   const raw = typeof input.vehicle_number === "string" ? input.vehicle_number
     : typeof input.rcno === "string" ? input.rcno : "";
-  const vehicle_number = raw.trim().toUpperCase().replace(/[\\s-]/g, "");
-  if (!/^[A-Z]{2}\\d{1,2}[A-Z]{1,3}\\d{1,4}$/.test(vehicle_number)) {
+  const vehicle_number = raw.trim().toUpperCase().replace(/[\s-]/g, "");
+  if (!/^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/.test(vehicle_number)) {
     throw new Error("Enter a valid vehicle registration number.");
   }
   const rawType = typeof input.type === "string" ? input.type.trim().toLowerCase() : "";
@@ -59,8 +59,8 @@ export function normalizeDeveloperRcPdfResult(value: unknown, input: Record<stri
   const pdf = typeof rc.pdf_base64 === "string" ? rc.pdf_base64 : "";
   if (!isValidRcPdfBase64(pdf)) return null;
   const returnedVehicle = typeof rc.vehicle_number === "string"
-    ? rc.vehicle_number.trim().toUpperCase().replace(/[\\s-]/g, "")
-    : typeof rc.vehicle_no === "string" ? rc.vehicle_no.trim().toUpperCase().replace(/[\\s-]/g, "") : "";
+    ? rc.vehicle_number.trim().toUpperCase().replace(/[\s-]/g, "")
+    : typeof rc.vehicle_no === "string" ? rc.vehicle_no.trim().toUpperCase().replace(/[\s-]/g, "") : "";
   if (returnedVehicle && returnedVehicle !== input.vehicle_number) return null;
   const meta = root._meta && typeof root._meta === "object" ? root._meta as Record<string, unknown> : {};
   return {
