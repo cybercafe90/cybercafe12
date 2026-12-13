@@ -8,7 +8,7 @@ function serviceClient(): SupabaseClient {
 }
 async function verifyOwner(request: Request, admin: SupabaseClient): Promise<User> {
   const authorization = request.headers.get("authorization");
-  const token = authorization?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   if (!token || !anonKey) throw new Error("Unauthorized.");
   const userClient = createClient(Deno.env.get("SUPABASE_URL")!, anonKey, {
@@ -50,7 +50,7 @@ Deno.serve(async (request) => {
     }
     if (body.action === "invite") {
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return reply(request, { error: "Enter a valid email address.", code: "INVALID_EMAIL" }, 400);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return reply(request, { error: "Enter a valid email address.", code: "INVALID_EMAIL" }, 400);
       const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: "https://babacybercafe.in/api-control/login" });
       if (error || !data.user) {
         console.error("[api-technical-accounts] invitation failed", { code: error?.code, status: error?.status, message: error?.message });
