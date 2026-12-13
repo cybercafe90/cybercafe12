@@ -98,7 +98,7 @@ export default function InstantApiCustomerPortal() {
         if (!active) return;
         const rows = Array.isArray(response.services) ? response.services.filter(item => item.is_enabled === true) : [];
         setServices(rows);
-        setNotice(rows.length ? "" : "No services are currently enabled. Please check again later.");
+        setNotice(rows.length ? "" : "Instant API services are temporarily paused while provider connections are being verified. No payment will be taken.");
       })
       .catch(() => { if (active) setNotice("Secure service gateway is not connected. Checkout is temporarily unavailable."); })
       .finally(() => { if (active) setLoading(false); });
@@ -332,7 +332,7 @@ export default function InstantApiCustomerPortal() {
           <button type="button" onClick={() => void checkOrderStatus()} disabled={busy}>Check status</button>
         </div>}
         {loading && <div className="iac-loading" role="status"><LoaderCircle className="iac-spin" size={18}/> Checking secure catalogue…</div>}
-        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Try another search term or check again later.</span></div>}
+        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Provider connections are being verified. No payment will be taken while services are paused.</span></div>}
         <div className="iac-cards">{visible.map(service => { const Icon = iconFor(service.slug); return <article className="iac-card" key={service.slug}>
           <div className="iac-card-top"><span className="iac-icon"><Icon size={22}/></span>{service.is_featured && <span className="iac-featured">POPULAR</span>}</div>
           <h3>{service.name}</h3><p>{service.description}</p><div className="iac-price"><small>Customer price</small><strong>{money(Number(service.customer_price))}</strong></div>
