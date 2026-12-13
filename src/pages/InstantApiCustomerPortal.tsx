@@ -85,9 +85,9 @@ export default function InstantApiCustomerPortal() {
 
   useEffect(() => {
     if (activeOrder) {
-      sessionStorage.setItem(ACTIVE_ORDER_SESSION_KEY, JSON.stringify({ order: activeOrder, savedAt: Date.now() }));
+      try { sessionStorage.setItem(ACTIVE_ORDER_SESSION_KEY, JSON.stringify({ order: activeOrder, savedAt: Date.now() })); } catch { /* order tracking still works in the current page */ }
     } else {
-      sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY);
+      try { sessionStorage.removeItem(ACTIVE_ORDER_SESSION_KEY); } catch { /* session storage may be unavailable */ }
     }
   }, [activeOrder]);
 
@@ -197,7 +197,7 @@ export default function InstantApiCustomerPortal() {
   }, [query, services]);
 
   function openService(service: Service) {
-    if (activeOrder && !["succeeded", "failed", "refunded"].includes(orderStatus)) {
+    if (activeOrder && !["succeeded", "refunded"].includes(orderStatus)) {
       setNotice("Please check your existing paid or pending order before starting another checkout. This prevents duplicate payments.");
       return;
     }
