@@ -15,6 +15,7 @@ const fields: Record<string, { name: string; label: string; placeholder: string;
   "aadhaar-to-pan": [{ name: "aadhaar_number", label: "Aadhaar number", placeholder: "12-digit Aadhaar number" }],
   "pan-verification": [{ name: "pan", label: "PAN number", placeholder: "ABCDE1234F" }],
   "pan-details": [{ name: "pan", label: "PAN number", placeholder: "10-character PAN number", type: "text", maxLength: 10, pattern: "[A-Za-z]{5}[0-9]{4}[A-Za-z]", autoCapitalize: "characters" }],
+  "learner-licence-pdf": [{ name: "idNumber", label: "LL application / ID number", placeholder: "Enter Learner Licence application number", maxLength: 25, pattern: "[A-Za-z0-9/-]{5,25}", autoCapitalize: "characters" }],
   "vehicle-rc-pdf": [{ name: "rcno", label: "Vehicle registration number", placeholder: "Enter RC number" }, { name: "cardtype", label: "Card type (optional)", placeholder: "Default" }, { name: "chiptype", label: "Chip type (optional)", placeholder: "Default" }],
   "number-details": [{ name: "mobileNumber", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel" }],
   "driving-licence-hd-pdf": [{ name: "dl", label: "Driving licence number", placeholder: "Enter DL number" }, { name: "dob", label: "Date of birth", placeholder: "DD-MM-YYYY" }],
