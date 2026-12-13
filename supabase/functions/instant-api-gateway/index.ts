@@ -30,6 +30,46 @@ function reply(request: Request, data: unknown, status = 200) {
 function hex(buf: ArrayBuffer) { return [...new Uint8Array(buf)].map(v => v.toString(16).padStart(2, "0")).join(""); }
 function b64(bytes: Uint8Array) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
 function unb64(value: string) { const s = atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
+function bytesToBase64(bytes: Uint8Array) {
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+async function readBoundedResponse(response: Response, maxBytes: number): Promise<Uint8Array> {
+  const declaredLength = Number(response.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    await response.body?.cancel();
+    throw new Error("Provider response exceeded the permitted size.");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("Provider response exceeded the permitted size.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const output = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
 async function sha(value: string) { return hex(await crypto.subtle.digest("SHA-256", encoder.encode(value))); }
 async function hmac(secret: string, value: string) {
   const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -158,7 +198,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   }
   return output;
 }
-async function callProvider(service: Service, input: Record<string, string>) {
+async function callProvider(service: Service, input: Record<string, string>, orderId: string) {
   const providerConfig = assertProviderConfiguration(service);
   const endpoint = new URL(service.endpoint_url);
   const apiKey = Deno.env.get(service.api_key_secret_name);
@@ -189,15 +229,79 @@ async function callProvider(service: Service, input: Record<string, string>) {
   } else {
     throw new Error("No approved Developer API transport exists for this service.");
   }
-  const response = await fetch(url, requestInit);
-  if (!response.ok && isDefinitiveProviderFailure(response.status)) {
-    return { __provider_failed: true, provider_error_code: "provider_http_" + response.status };
+  const startedAt = Date.now();
+  let response: Response;
+  try {
+    response = await fetch(url, requestInit);
+  } catch (error) {
+    console.error("instant-api-provider", {
+      orderId,
+      serviceSlug: service.slug,
+      phase: "transport",
+      durationMs: Date.now() - startedAt,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    throw new Error("Provider transport failed.");
   }
-  if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
+  const durationMs = Date.now() - startedAt;
+  const providerRequestId = response.headers.get("x-request-id") ||
+    response.headers.get("x-correlation-id") || response.headers.get("cf-ray") || null;
+  if (!response.ok) {
+    console.warn("instant-api-provider", {
+      orderId,
+      serviceSlug: service.slug,
+      phase: "http",
+      httpStatus: response.status,
+      durationMs,
+      providerRequestId,
+    });
+    if (isDefinitiveProviderFailure(response.status)) {
+      return { __provider_failed: true, provider_error_code: "provider_http_" + response.status };
+    }
+    throw new Error("Provider returned HTTP " + response.status);
+  }
   const contentType = response.headers.get("content-type") || "";
-  const raw = await response.text();
   const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" || service.slug === "vehicle-rc-pdf" ? 16_000_000 : 2_000_000;
-  if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
+  const responseBytes = await readBoundedResponse(response, maxResponseBytes);
+  if (service.slug === "vehicle-rc-pdf" &&
+      (contentType.toLowerCase().includes("application/pdf") ||
+       new TextDecoder().decode(responseBytes.subarray(0, 5)) === "%PDF-")) {
+    const header = new TextDecoder().decode(responseBytes.subarray(0, 5));
+    const tail = new TextDecoder().decode(responseBytes.subarray(Math.max(0, responseBytes.length - 1024)));
+    if (header !== "%PDF-" || !tail.includes("%%EOF") || responseBytes.byteLength < 100) {
+      return { __provider_failed: true, provider_error_code: "provider_invalid_pdf_stream" };
+    }
+    console.info("instant-api-provider", {
+      orderId,
+      serviceSlug: service.slug,
+      phase: "success",
+      responseType: "application/pdf",
+      responseBytes: responseBytes.byteLength,
+      durationMs,
+      providerRequestId,
+    });
+    return {
+      success: true,
+      status: "success",
+      message: "Vehicle Registration Certificate PDF retrieved successfully.",
+      vehicle_number: input.vehicle_number,
+      type: input.type,
+      pdf_base64: bytesToBase64(responseBytes),
+      pdf_size: responseBytes.byteLength,
+      cost_deducted: null,
+    };
+  }
+  const raw = new TextDecoder().decode(responseBytes);
+  console.info("instant-api-provider", {
+    orderId,
+    serviceSlug: service.slug,
+    phase: "response",
+    httpStatus: response.status,
+    contentType: contentType.slice(0, 80),
+    responseBytes: responseBytes.byteLength,
+    durationMs,
+    providerRequestId,
+  });
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
     try { result = JSON.parse(raw); } catch { result = { raw_text: raw.slice(0, 2000) }; }
@@ -315,7 +419,7 @@ async function fulfill(admin: ReturnType<typeof client>, order: InstantOrder) {
     return { status: latest?.status || "processing" };
   }
   try {
-    const result = await callProvider(service as Service, stored.providerInput) as Record<string, unknown>;
+    const result = await callProvider(service as Service, stored.providerInput, order.id) as Record<string, unknown>;
     if (result.__provider_pending === true) {
       await admin.from("instant_api_orders").update({
         status: "fulfillment_unknown",
