@@ -10,11 +10,11 @@ declare global { interface Window { Razorpay?: new (options: Record<string, unkn
 
 const iconFor = (slug: string) => slug.includes("voter") ? Vote : slug.includes("vehicle") || slug.includes("vahan") ? CarFront : slug.includes("pan") ? CreditCard : slug.includes("licence") ? IdCard : FileCheck2;
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
-const fields: Record<string, { name: string; label: string; placeholder: string; type?: string }[]> = {
+const fields: Record<string, { name: string; label: string; placeholder: string; type?: string; maxLength?: number; pattern?: string; autoCapitalize?: string }[]> = {
   "voter-mobile-link": [{ name: "epic_no", label: "Voter EPIC number", placeholder: "Enter EPIC number" }, { name: "mobile_no", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel" }],
   "aadhaar-to-pan": [{ name: "aadhaar_number", label: "Aadhaar number", placeholder: "12-digit Aadhaar number" }],
   "pan-verification": [{ name: "pan", label: "PAN number", placeholder: "ABCDE1234F" }],
-  "pan-details": [{ name: "pan", label: "PAN number", placeholder: "10-character PAN number", type: "text" }],
+  "pan-details": [{ name: "pan", label: "PAN number", placeholder: "10-character PAN number", type: "text", maxLength: 10, pattern: "[A-Za-z]{5}[0-9]{4}[A-Za-z]", autoCapitalize: "characters" }],
   "vehicle-rc-pdf": [{ name: "rcno", label: "Vehicle registration number", placeholder: "Enter RC number" }, { name: "cardtype", label: "Card type (optional)", placeholder: "Default" }, { name: "chiptype", label: "Chip type (optional)", placeholder: "Default" }],
   "number-details": [{ name: "mobileNumber", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel" }],
   "driving-licence-hd-pdf": [{ name: "dl", label: "Driving licence number", placeholder: "Enter DL number" }, { name: "dob", label: "Date of birth", placeholder: "DD-MM-YYYY" }],
@@ -282,7 +282,7 @@ export default function InstantApiCustomerPortal() {
           </div>}
           {result !== null ? <div className="ia-result"><h3>Service result</h3>{pdfBase64 && <a className="ia-pdf-download" href={`data:application/pdf;base64,${pdfBase64}`} download="BABA-CYBER-CAFE-document.pdf">Download PDF document</a>}{pdfUrl && <a className="ia-pdf-download" href={pdfUrl} target="_blank" rel="noreferrer">Open PDF document</a>}<pre>{JSON.stringify(resultObject ? Object.fromEntries(Object.entries(resultObject).filter(([key]) => !["pdf", "pdf_base64"].includes(key) && !/(?:provider.?cost|cost.?deducted|remaining.?balance|wallet|profit|margin|commission|api.?balance|account.?balance|credit.?balance)/i.test(key))) : result, null, 2)}</pre></div> :
           <form onSubmit={checkout}>
-            {(fields[selected.slug] || []).map(field => <label className="ia-field" key={field.name}><span>{field.label}</span><input required={!field.label.includes("optional")} type={field.type || "text"} autoComplete="off" value={input[field.name] || ""} placeholder={field.placeholder} onChange={event => setInput(current => ({ ...current, [field.name]: event.target.value }))}/></label>)}
+            {(fields[selected.slug] || []).map(field => <label className="ia-field" key={field.name}><span>{field.label}</span><input required={!field.label.includes("optional")} type={field.type || "text"} maxLength={field.maxLength} pattern={field.pattern} autoCapitalize={field.autoCapitalize} autoComplete="off" value={input[field.name] || ""} placeholder={field.placeholder} onChange={event => setInput(current => ({ ...current, [field.name]: event.target.value }))}/></label>)}
             <label className="ia-field"><span>Purpose of request</span><textarea required minLength={8} maxLength={300} value={lawfulPurpose} onChange={event => setLawfulPurpose(event.target.value)} placeholder="Briefly explain why you are requesting this record"/></label>
             <label className="ia-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)}/><span>I confirm I am the data subject or have valid authority and consent to submit these details for this service. I understand this is a private service, not a government portal.</span></label>
             <button className="ia-button" type="submit" disabled={busy || !consent}>{busy ? <><LoaderCircle className="iac-spin" size={16}/> Preparing secure checkout…</> : <>Continue to pay {money(Number(selected.customer_price))} <ArrowRight size={16}/></>}</button>
