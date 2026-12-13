@@ -32,14 +32,15 @@ export function normalizePanDetailsResult(value: unknown, requestedPan: string):
   const pan = typeof panData.pan_number === "string" ? panData.pan_number.trim().toUpperCase() : "";
   const name = typeof panData.name === "string" ? panData.name.trim().replace(/\s+/g, " ") : "";
   const gender = typeof panData.gender === "string" ? panData.gender.trim().toUpperCase() : "";
+  const dob = panData.dob;
   if (pan !== requestedPan || !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan) ||
-      !name || name.length > 120 || /[<>]/.test(name) || !isIsoDate(panData.dob) ||
+      !name || name.length > 120 || /[<>]/.test(name) || !isIsoDate(dob) ||
       !["M", "F", "O"].includes(gender)) return null;
   const label = gender === "M" ? "Male" : gender === "F" ? "Female" : "Other";
   return {
     pan_number: pan,
     name,
-    dob: panData.dob,
+    dob,
     gender: gender as "M" | "F" | "O",
     gender_label: label,
   };
