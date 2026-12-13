@@ -36,7 +36,7 @@ export default function ApiTechnicalAccounts() {
     finally { setLoading(false); }
   }, [call]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { const task = Promise.resolve().then(() => refresh()); void task; }, [refresh]);
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
