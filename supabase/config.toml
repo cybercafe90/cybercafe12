@@ -16,7 +16,7 @@ max_client_conn = 200
 [auth]
 enabled = true
 site_url = "https://babacybercafe.in"
-additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login"]
+additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login", "https://babacybercafe.in/api-control/login"]
 
 [auth.email]
 enabled = true
