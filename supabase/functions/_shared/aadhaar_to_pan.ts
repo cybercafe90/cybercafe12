@@ -15,3 +15,23 @@ export function normalizeAadhaarToPanInput(input: Record<string, unknown>): Reco
   }
   return { aadhaar_number: aadhaar };
 }
+
+
+/** Accept only a linked PAN response for the exact submitted Aadhaar. */
+export function normalizeAadhaarToPanResult(value: unknown, input: Record<string, string>): Record<string, unknown> | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.status !== "string" || record.status.toLowerCase() !== "success") return null;
+  const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
+  const details = data.aadhaar_to_pan && typeof data.aadhaar_to_pan === "object"
+    ? data.aadhaar_to_pan as Record<string, unknown> : {};
+  const aadhaar = typeof details.aadhaar_number === "string" ? details.aadhaar_number.replace(/\D/g, "") : "";
+  const pan = typeof details.pan_number === "string" ? details.pan_number.trim().toUpperCase() : "";
+  if (aadhaar !== input.aadhaar_number || details.linked !== true || !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) return null;
+  const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
+  const charged = typeof meta.charged === "number" && Number.isFinite(meta.charged) && meta.charged >= 0
+    ? meta.charged
+    : typeof meta.charged === "string" && /^\d+(?:\.\d{1,2})?$/.test(meta.charged) ? Number(meta.charged) : null;
+  return { success: true, status: "success", message: "Linked PAN retrieved successfully.",
+    aadhaar_number: aadhaar, pan_number: pan, linked: true, cost_deducted: charged };
+}
