@@ -125,3 +125,17 @@ The new customer form field, server-side input/result validator and Deno tests a
 **Privacy/activation blocker:** the documented contract sends both the PAN and API key in a GET query string. This can place personal data and credentials in upstream URL logs. The gateway itself does not log the URL or raw response, but the provider may. Ask the provider whether POST with a JSON or form body is supported before activation; do not silently change the documented GET contract. If GET is the only supported contract, complete a documented privacy and provider-log retention review before enabling the service.
 
 The shared `DEVLOPER_API_KEY` applies to Developer API endpoints. Existing SMM Top Server services retain their existing credentials and adapters until each service is deliberately migrated and tested; no bulk cutover is included in this change.
+
+
+## DEVLOPER Learner Licence PDF — documented contract (branch-only)
+
+The supplied API documentation confirms:
+- Service slug: `learner-licence-pdf`; endpoint: `https://dip.salmacyber.shop/api/v1/ll_pdf.php`.
+- Method: GET; required query parameters: `api_key` and `idNumber` (Learner Licence application / ID number).
+- Authentication uses the shared `DEVLOPER_API_KEY` Edge Function secret.
+- Success requires `status: "success"`, `verification_status: "SUCCESS"`, and `data.ll.pdf_base64`.
+- The returned `id_number` or `app_number` must match the submitted identifier. The adapter validates the PDF Base64 signature and size, and returns only the PDF plus the matching application identifier. Provider wallet/balance metadata is discarded.
+- Provider cost reference: ₹6; customer price: ₹50; gross margin before payment fees: ₹44.
+- Draft service SQL: `docs/instant-api/ll-pdf-service-config.sql`; it keeps the service disabled and `authorization_verified=false`. It has not been applied to any database.
+
+**Privacy/activation blocker:** the documented GET contract places both the application identifier and API key in the upstream query string, which may be retained in provider URL/access logs. Ask the provider whether POST with a request body is supported. If GET is the only option, complete a documented privacy and provider-log retention review before activation. No provider call, secret change, database write, or deployment is included in this branch.
