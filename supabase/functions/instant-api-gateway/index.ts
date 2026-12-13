@@ -235,7 +235,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const details = data.aadhaar_to_pan && typeof data.aadhaar_to_pan === "object" ? data.aadhaar_to_pan as Record<string, unknown> : {};
     const pan = typeof details.pan_number === "string" ? details.pan_number.trim().toUpperCase() : "";
     const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    if (details.linked !== true || !/^[A-Z]{5}\\d{4}[A-Z]$/.test(pan)) {
+    if (details.linked !== true || !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) {
       return { __provider_failed: true, provider_error: "The provider could not confirm a valid linked PAN for this Aadhaar." };
     }
     return {
