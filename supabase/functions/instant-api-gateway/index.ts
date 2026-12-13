@@ -124,19 +124,19 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-voter-mobile-link";
     if (service.slug === "aadhaar-to-pan" &&
         endpoint.pathname === "/api/v1/aadhaar_to_pan.php" &&
-        service.http_method.toUpperCase() === "GET" &&
+        service.http_method.toUpperCase() === "POST" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-aadhaar-to-pan";
     if (service.slug === "pan-details" &&
         endpoint.pathname === "/api/v1/pan_details.php" &&
-        service.http_method.toUpperCase() === "GET" &&
+        service.http_method.toUpperCase() === "POST" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-pan-details";
     if (service.slug === "learner-licence-pdf" &&
         endpoint.pathname === "/api/v1/ll_pdf.php" &&
-        service.http_method.toUpperCase() === "GET" &&
+        service.http_method.toUpperCase() === "POST" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-ll-pdf";
     if (service.slug === "driving-licence-hd-pdf" &&
         endpoint.pathname === "/api/v1/dl_pdf.php" &&
-        service.http_method.toUpperCase() === "GET" &&
+        service.http_method.toUpperCase() === "POST" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-dl-pdf";
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
@@ -211,16 +211,22 @@ async function callProvider(service: Service, input: Record<string, string>) {
     signal: AbortSignal.timeout(25000),
     redirect: "error",
   };
-  if (service.slug === "voter-mobile-link") {
-    // Provider supports GET and POST. Use form-encoded POST so EPIC/mobile/API key never enter URL logs.
+  const sensitivePostServices = new Set([
+    "voter-mobile-link",
+    "aadhaar-to-pan",
+    "pan-details",
+    "learner-licence-pdf",
+    "driving-licence-hd-pdf",
+  ]);
+  if (sensitivePostServices.has(service.slug)) {
+    // Send personal identifiers and the provider credential in the POST body, never in URL/access logs.
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
-  }
-  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") {
+  } else if (service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
-  } else if (service.slug !== "voter-mobile-link") {
+  } else {
     // PAN Verification's executable cURL examples use Bearer auth.
     // Do not also place the credential in the URL query string.
     headers.set("Authorization", "Bearer " + apiKey);
