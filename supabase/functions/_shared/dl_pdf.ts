@@ -55,9 +55,9 @@ export function normalizeDlPdfResult(
   const dl = data.dl && typeof data.dl === "object"
     ? data.dl as Record<string, unknown> : {};
   const returnedNumber = typeof dl.dl_number === "string"
-    ? dl.dl_number.trim().toUpperCase().replace(/\\s+/g, "") : "";
+    ? dl.dl_number.trim().toUpperCase().replace(/\s+/g, "") : "";
   const returnedDob = typeof dl.dob === "string" ? dl.dob.trim() : "";
-  const requestedNumber = (input.dl_number || input.dl || "").trim().toUpperCase().replace(/\\s+/g, "");
+  const requestedNumber = (input.dl_number || input.dl || "").trim().toUpperCase().replace(/\s+/g, "");
   const requestedDob = (input.dob || "").trim();
   const pdf = typeof dl.pdf_base64 === "string" ? dl.pdf_base64 : "";
   if (!returnedNumber || returnedNumber !== requestedNumber ||
