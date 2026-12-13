@@ -95,6 +95,7 @@ export default function InstantApiOperations() {
           .order("created_at", { ascending: false }).limit(500),
         supabase.from("instant_api_services")
           .select("slug,name,is_enabled,authorization_verified,endpoint_url,provider_name")
+          .eq("is_archived", false)
           .order("sort_order"),
         supabase.from("admin_audit_logs")
           .select("id,actor_id,action,entity_type,entity_id,metadata,created_at")
