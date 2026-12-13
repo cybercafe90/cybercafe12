@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
 import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
-import { normalizeVoterMobileLinkInput } from "../_shared/voter_mobile_link.ts";
+import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput } from "../_shared/aadhaar_to_pan.ts";
 import { normalizePanDetailsInput, normalizePanDetailsResult } from "../_shared/pan_details.ts";
 import { normalizeLlPdfInput, isValidLlPdfBase64 } from "../_shared/ll_pdf.ts";
@@ -120,7 +120,7 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-rc";
     if (service.slug === "voter-mobile-link" &&
         endpoint.pathname === "/api/v1/voter_mobile_link.php" &&
-        service.http_method.toUpperCase() === "GET" &&
+        service.http_method.toUpperCase() === "POST" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-voter-mobile-link";
     if (service.slug === "aadhaar-to-pan" &&
         endpoint.pathname === "/api/v1/aadhaar_to_pan.php" &&
@@ -203,10 +203,16 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
   let body: string | undefined;
-  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") {
+  if (service.slug === "voter-mobile-link") {
+    // Provider supports GET and POST. Use form-encoded POST so EPIC/mobile/API key never enter URL logs.
+    headers.set("Content-Type", "application/x-www-form-urlencoded");
+    params.set("api_key", apiKey);
+    body = params.toString();
+  }
+  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
-  } else {
+  } else if (service.slug !== "voter-mobile-link") {
     // PAN Verification's executable cURL examples use Bearer auth.
     // Do not also place the credential in the URL query string.
     headers.set("Authorization", "Bearer " + apiKey);
@@ -265,27 +271,9 @@ async function callProvider(service: Service, input: Record<string, string>) {
     };
   }
   if (service.slug === "voter-mobile-link" && result && typeof result === "object") {
-    const record = result as Record<string, unknown>;
-    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
-    const voter = data.voter && typeof data.voter === "object" ? data.voter as Record<string, unknown> : {};
-    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    if (record.verification_status !== "SUCCESS" || typeof voter.epic !== "string" || typeof voter.mobile !== "string") {
-      return { __provider_failed: true, provider_error: "Provider did not return a verified voter mobile-link result." };
-    }
-    return {
-      success: true,
-      status: "success",
-      verification_status: "SUCCESS",
-      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Voter ID mobile link verified successfully.",
-      voter: {
-        epic: voter.epic,
-        mobile: voter.mobile,
-        name: typeof voter.name === "string" ? voter.name.slice(0, 100) : null,
-        state: typeof voter.state === "string" ? voter.state.slice(0, 8) : null,
-        message: typeof voter.message === "string" ? voter.message.slice(0, 120) : null,
-      },
-      cost_deducted: meta.charged,
-    };
+    const normalized = normalizeVoterMobileLinkResult(result, input);
+    if (!normalized) return { __provider_failed: true, provider_error: "Provider returned an unverified or mismatched voter mobile-link result." };
+    return normalized;
   }
   if (service.slug === "vahan-to-mobile" && result && typeof result === "object") {
     const record = result as Record<string, unknown>;
