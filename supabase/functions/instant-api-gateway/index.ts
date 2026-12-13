@@ -214,7 +214,7 @@ async function callProvider(service: Service, input: Record<string, string>, ord
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
   } else if (providerConfig === "devloper-vahan" || providerConfig === "devloper-rc-pdf") {
-    // This provider's documented GET contract requires api_key and vrn query parameters.
+    // This provider's documented GET contract requires api_key and vehicle_number query parameters.
     // The gateway redacts request URLs and never returns the provider URL to clients.
     params.set("api_key", apiKey);
     url += "?" + params.toString();
