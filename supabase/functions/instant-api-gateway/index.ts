@@ -604,10 +604,14 @@ Deno.serve(async (request: Request) => {
       }
       if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
       const idem = request.headers.get("x-idempotency-key") || body.idempotencyKey;
-      if (typeof idem !== "string" || idem.length < 16 || idem.length > 128) return reply(request, { error: "A valid idempotency key is required." }, 400);
+      if (typeof idem !== "string" || idem.length < 16 || idem.length > 128) {
+        if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
+        return reply(request, { error: "A valid idempotency key is required." }, 400);
+      }
       const idemHash = await sha(idem);
       const { data: existing } = await admin.from("instant_api_orders").select("*").eq("idempotency_key_hash", idemHash).maybeSingle();
       if (existing) {
+        if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
         const token = await decrypt(existing.retrieval_token_ciphertext);
         return reply(request, { orderId: existing.id, retrievalToken: token, razorpayOrderId: existing.razorpay_order_id, amount: Math.round(Number(existing.customer_price) * 100), currency: "INR", keyId: Deno.env.get("RAZORPAY_KEY_ID"), reused: true });
       }
