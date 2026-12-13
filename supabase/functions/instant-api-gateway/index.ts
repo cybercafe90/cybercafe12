@@ -233,7 +233,7 @@ async function callProvider(service: Service, input: Record<string, string>, ord
       durationMs: Date.now() - startedAt,
       errorName: error instanceof Error ? error.name : "UnknownError",
     });
-    throw new Error("Provider transport failed.");
+    throw new Error("Provider transport failed.", { cause: error });
   }
   const durationMs = Date.now() - startedAt;
   const providerRequestId = response.headers.get("x-request-id") ||
