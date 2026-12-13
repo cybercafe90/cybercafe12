@@ -24,7 +24,7 @@ export function normalizeVoterMobileLinkResult(
   const voter = data.voter && typeof data.voter === "object"
     ? data.voter as Record<string, unknown> : {};
   const epic = typeof voter.epic === "string" ? voter.epic.trim().toUpperCase() : "";
-  const mobile = typeof voter.mobile === "string" ? voter.mobile.replace(/\\D/g, "") : "";
+  const mobile = typeof voter.mobile === "string" ? voter.mobile.replace(/\D/g, "") : "";
   if (epic !== input.epic || mobile !== input.mobile) return null;
   const meta = record._meta && typeof record._meta === "object"
     ? record._meta as Record<string, unknown> : {};
