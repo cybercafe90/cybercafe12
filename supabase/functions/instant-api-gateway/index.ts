@@ -387,7 +387,7 @@ Deno.serve(async (request: Request) => {
         return reply(request, { error: "A valid service and enabled state are required." }, 400);
       }
       const { data: service, error: serviceError } = await admin.from("instant_api_services")
-        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified,is_archived")
         .eq("slug", slug).maybeSingle();
       if (serviceError) throw serviceError;
       if (!service || service.is_archived === true) return reply(request, { error: "Service not found." }, 404);
