@@ -5,7 +5,7 @@ export function normalizeRcPdfInput(input: Record<string, unknown>): Record<stri
   const raw = typeof input.rcno === "string"
     ? input.rcno
     : typeof input.vehicle_number === "string" ? input.vehicle_number : "";
-  const rcno = raw.toUpperCase().replace(/[\\s-]/g, "");
+  const rcno = raw.toUpperCase().replace(/[\s-]/g, "");
   if (!/^[A-Z]{2}\\d{1,2}[A-Z]{1,3}\\d{1,4}$/.test(rcno)) {
     throw new Error("Enter a valid vehicle registration number, for example UP41AJ1234.");
   }
