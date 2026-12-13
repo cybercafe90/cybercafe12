@@ -431,6 +431,7 @@ Deno.serve(async (request: Request) => {
       }
       const { data: rows, error } = await admin.from("instant_api_services")
         .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
+        .eq("is_archived", false)
         .order("sort_order");
       if (error) throw error;
       const gateway = {
@@ -564,7 +565,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === "catalog") {
-      const { data, error } = await admin.from("instant_api_services").select("slug,name,description,customer_price,is_featured,sort_order,is_enabled,authorization_verified").eq("is_enabled", true).eq("authorization_verified", true).order("sort_order");
+      const { data, error } = await admin.from("instant_api_services").select("slug,name,description,customer_price,is_featured,sort_order,is_enabled,authorization_verified").eq("is_enabled", true).eq("authorization_verified", true).eq("is_archived", false).order("sort_order");
       if (error) throw error;
       return reply(request, { services: data ?? [] });
     }
