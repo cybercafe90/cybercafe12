@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
-import { parseProviderCost } from "../_shared/rc_pdf.ts";
+import { parseProviderCost, normalizeDeveloperRcPdfInput, normalizeDeveloperRcPdfResult } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput, normalizeAadhaarToPanResult } from "../_shared/aadhaar_to_pan.ts";
@@ -101,7 +101,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" {
+function assertProviderConfiguration(service: Service): "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" | "devloper-rc-pdf" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -113,13 +113,14 @@ function assertProviderConfiguration(service: Service): "devloper-vahan" | "devl
   if (service.api_key_secret_name !== "DEVLOPER_API_KEY") {
     throw new Error("Developer API credential configuration is not approved.");
   }
-  const allowed: Record<string, { path: string; method: string; config: "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" }> = {
+  const allowed: Record<string, { path: string; method: string; config: "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" | "devloper-rc-pdf" }> = {
     "vahan-to-mobile": { path: "/api/v1/vahan_to_mobile.php", method: "GET", config: "devloper-vahan" },
     "voter-mobile-link": { path: "/api/v1/voter_mobile_link.php", method: "POST", config: "devloper-voter-mobile-link" },
     "aadhaar-to-pan": { path: "/api/v1/aadhaar_to_pan.php", method: "POST", config: "devloper-aadhaar-to-pan" },
     "pan-details": { path: "/api/v1/pan_details.php", method: "POST", config: "devloper-pan-details" },
     "learner-licence-pdf": { path: "/api/v1/ll_pdf.php", method: "POST", config: "devloper-ll-pdf" },
     "driving-licence-hd-pdf": { path: "/api/v1/dl_pdf.php", method: "POST", config: "devloper-dl-pdf" },
+    "vehicle-rc-pdf": { path: "/api/v1/rc_pdf.php", method: "GET", config: "devloper-rc-pdf" },
   };
   const expected = allowed[service.slug];
   if (!expected || endpoint.pathname !== expected.path || method !== expected.method) {
@@ -137,6 +138,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
+  if (slug === "vehicle-rc-pdf") return normalizeDeveloperRcPdfInput(input);
   if (slug === "learner-licence-pdf") return normalizeLlPdfInput(input);
   if (slug === "driving-licence-hd-pdf") return normalizeDlPdfInput(input);
   const required = fields[slug];
@@ -179,7 +181,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     params.set("api_key", apiKey);
     requestInit.body = params.toString();
-  } else if (providerConfig === "devloper-vahan") {
+  } else if (providerConfig === "devloper-vahan" || providerConfig === "devloper-rc-pdf") {
     // This provider's documented GET contract requires api_key and vrn query parameters.
     // The gateway redacts request URLs and never returns the provider URL to clients.
     params.set("api_key", apiKey);
@@ -194,7 +196,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
   const contentType = response.headers.get("content-type") || "";
   const raw = await response.text();
-  const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
+  const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" || service.slug === "vehicle-rc-pdf" ? 16_000_000 : 2_000_000;
   if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
@@ -206,7 +208,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
+      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
@@ -229,6 +231,11 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (service.slug === "voter-mobile-link" && result && typeof result === "object") {
     const normalized = normalizeVoterMobileLinkResult(result, input);
     if (!normalized) return { __provider_failed: true, provider_error: "Provider returned an unverified or mismatched voter mobile-link result." };
+    return normalized;
+  }
+  if (service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
+    const normalized = normalizeDeveloperRcPdfResult(result, input);
+    if (!normalized) return { __provider_failed: true, provider_error: "Provider returned an invalid or mismatched RC PDF." };
     return normalized;
   }
   if (service.slug === "vahan-to-mobile" && result && typeof result === "object") {
