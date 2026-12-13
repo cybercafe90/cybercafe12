@@ -7,6 +7,7 @@ on:
       - "src/pages/InstantApiCustomerPortal.tsx"
       - "supabase/functions/instant-api-gateway/**"
       - "supabase/functions/_shared/**"
+      - "supabase/migrations/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/instant-api-quality.yml"
