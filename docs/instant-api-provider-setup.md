@@ -9,17 +9,17 @@ The eight configured provider credentials are:
 | Service | Supabase Edge Function secret | Provider endpoint | Method |
 |---|---|---|---|
 | Voter Mobile Link | `INSTANT_API_VOTER_MOBILE_LINK_KEY` | `/api/voter-mobile-link.php` | POST |
-| Aadhaar to PAN | `INSTANT_API_AADHAAR_TO_PAN_KEY` | `/api/aadhaar-to-pan.php` | GET |
+| Aadhaar to PAN | `DEVLOPER_API_KEY` | `/api/v1/aadhaar_to_pan.php` | POST |
 | PAN Verification | `INSTANT_API_PAN_VERIFICATION_KEY` | `/api/pan-verification.php` | GET |
 | Mobile Number Details | `INSTANT_API_NUMBER_DETAILS_KEY` | `/api/number-details.php` | GET |
 | Vehicle RC PDF | `DEVLOPER_API_KEY` | `https://dip.salmacyber.shop/api/v1/rc_pdf.php` | Not verified — disabled |
 | Vahan to Mobile | `DEVLOPER_API_KEY` | `https://dip.salmacyber.shop/api/v1/vahan_to_mobile.php` | GET |
-| DL HD PDF | `INSTANT_API_DRIVING_LICENCE_HD_PDF_KEY` | `/api/dl-hd-pdf.php` | GET |
+| DL HD PDF | `DEVLOPER_API_KEY` | `/api/v1/dl_pdf.php` | POST |
 | Voter Status | `INSTANT_API_VOTER_STATUS_KEY` | `/api/voter-status.php` | GET |
 
 Provider host: `https://api.smmtopserver.shop`.
 
-The six SMM Top Server services use their own individual SMM secrets. DEVLOPER uses the shared `DEVLOPER_API_KEY` secret for its documented and inventoried endpoints. Every key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN and Mobile Number Details, the SMM Top Server specification uses an `api_key` form/query parameter. For PAN Verification, Vehicle RC PDF, DL HD PDF and Voter Status, the SMM Top Server specification uses a Bearer Authorization header. DEVLOPER Vahan to Mobile uses GET with `api_key` and `vrn` query parameters and returns `success: true`, `status: "200"`, `mobile`, and `application_no`. Its provider billing fields (`amount` and `balance_left`) are removed before customer delivery. Only this exact DEVLOPER hostname and path are allowlisted; other services remain on their existing provider adapter. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
+The six SMM Top Server services use their own individual SMM secrets. DEVLOPER uses the shared `DEVLOPER_API_KEY` secret for its documented and inventoried endpoints. Every key must be read with `Deno.env.get()` inside the server-side Edge Function only. The gateway's encrypted order/result storage will also require one additional independent secret named `INSTANT_API_DATA_ENCRYPTION_KEY` (at least 32 random characters). This is an encryption key, not a provider API key; add it to Supabase Edge Function Secrets before enabling encrypted request/result retention. For Voter Mobile Link, Aadhaar to PAN, PAN Details, Learner Licence PDF and Driving Licence PDF, the Developer API uses an `api_key` form parameter in POST bodies; the gateway never puts those identifiers or keys in URLs. For PAN Verification, Vehicle RC PDF, DL HD PDF and Voter Status, the SMM Top Server specification uses a Bearer Authorization header. DEVLOPER Vahan to Mobile uses GET with `api_key` and `vrn` query parameters and returns `success: true`, `status: "200"`, `mobile`, and `application_no`. Its provider billing fields (`amount` and `balance_left`) are removed before customer delivery. Only this exact DEVLOPER hostname and path are allowlisted; other services remain on their existing provider adapter. Do not place a key in a URL that can be logged; construct and redact provider requests carefully.
 
 Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/dyzyfugxzsdvboxerbxv/functions/secrets) to manage values. Never paste secret values into GitHub, SQL, browser code, `VITE_*` variables, support messages or chat. Do not send secret values to anyone. Rotate any key that has been exposed.
 
@@ -71,7 +71,7 @@ The following endpoint URLs have been inventoried for a separate DEVLOPER provid
 | `vahan-to-mobile` | `/api/v1/vahan_to_mobile.php` |
 | `voter-mobile-link` | `/api/v1/voter_mobile_link.php` |
 | `aadhaar-to-pan` | `/api/v1/aadhaar_to_pan.php` |
-| `pan-verification` | `/api/v1/pan_details.php` |
+| `pan-details` | `/api/v1/pan_details.php` |
 | `driving-licence-hd-pdf` | `/api/v1/dl_pdf.php` |
 | `learner-licence-pdf` | `/api/v1/ll_pdf.php` |
 | `vehicle-rc-pdf` | `/api/v1/rc_pdf.php` |
@@ -107,3 +107,82 @@ Set or rotate these only in the Supabase Dashboard under Project → Edge Functi
 The API Operations Centre uses an owner-authenticated Edge Function action to show configuration readiness and enable/disable services. Disabling is allowed at any time. Enabling is rejected unless the endpoint/method/secret-name matches the server allowlist, the provider secret exists, provider authorization is verified, a confirmed provider cost exists, customer price exceeds provider cost, and backend/payment/encryption/rate-limit settings are present. This simple price check is a minimum gate, not a profit guarantee; payment fees and tax still need to be accounted for. No provider health ping is sent because it could incur a charge or expose personal data.
 
 The customer portal retries payment verification after a transient browser/network failure using the same captured Razorpay payment reference, then polls order status. It does not replay provider requests for `processing` or `fulfillment_unknown` orders. Unknown outcomes require reconciliation; never ask a customer to pay again for the same order.
+
+
+## DEVLOPER PAN Details — documented contract (branch-only)
+
+The supplied PAN Details documentation confirms:
+- Service slug: `pan-details`; endpoint: `https://dip.salmacyber.shop/api/v1/pan_details.php`.
+- Method: GET; required query parameters: `api_key` and `pan`.
+- Authentication uses the shared `DEVLOPER_API_KEY` Edge Function secret. No new credential is required.
+- Input validation: uppercase 10-character PAN format `^[A-Z]{5}[0-9]{4}[A-Z]$`.
+- Successful response: `status: "success"` with `data.pan.pan_number`, `name`, `dob`, `gender`, and `gender_label`.
+- Provider cost reference: ₹4; proposed customer price: ₹50; gross margin before payment fees: ₹46.
+- The adapter returns only the matching PAN, name, date of birth and normalized gender. Provider wallet/balance metadata is discarded.
+
+The new customer form field, server-side input/result validator and Deno tests are staged on the PAN Details feature branch. The service configuration SQL is a review draft at `docs/instant-api/pan-details-service-config.sql`; it deliberately inserts/updates the service as disabled and `authorization_verified=false`. It has not been applied to any database.
+
+**Privacy/activation blocker:** the documented contract sends both the PAN and API key in a GET query string. This can place personal data and credentials in upstream URL logs. The gateway itself does not log the URL or raw response, but the provider may. Ask the provider whether POST with a JSON or form body is supported before activation; do not silently change the documented GET contract. If GET is the only supported contract, complete a documented privacy and provider-log retention review before enabling the service.
+
+The shared `DEVLOPER_API_KEY` applies to Developer API endpoints. Existing SMM Top Server services retain their existing credentials and adapters until each service is deliberately migrated and tested; no bulk cutover is included in this change.
+
+
+## DEVLOPER Learner Licence PDF — documented contract (branch-only)
+
+The supplied API documentation confirms:
+- Service slug: `learner-licence-pdf`; endpoint: `https://dip.salmacyber.shop/api/v1/ll_pdf.php`.
+- Method: GET; required query parameters: `api_key` and `idNumber` (Learner Licence application / ID number).
+- Authentication uses the shared `DEVLOPER_API_KEY` Edge Function secret.
+- Success requires `status: "success"`, `verification_status: "SUCCESS"`, and `data.ll.pdf_base64`.
+- The returned `id_number` or `app_number` must match the submitted identifier. The adapter validates the PDF Base64 signature and size, and returns only the PDF plus the matching application identifier. Provider wallet/balance metadata is discarded.
+- Provider cost reference: ₹6; customer price: ₹50; gross margin before payment fees: ₹44.
+- Draft service SQL: `docs/instant-api/ll-pdf-service-config.sql`; it keeps the service disabled and `authorization_verified=false`. It has not been applied to any database.
+
+**Privacy/activation blocker:** the documented GET contract places both the application identifier and API key in the upstream query string, which may be retained in provider URL/access logs. Ask the provider whether POST with a request body is supported. If GET is the only option, complete a documented privacy and provider-log retention review before activation. No provider call, secret change, database write, or deployment is included in this branch.
+
+
+## DEVLOPER Driving Licence HD PDF — confirmed integration contract
+
+- Service slug: `driving-licence-hd-pdf`; endpoint: `https://dip.salmacyber.shop/api/v1/dl_pdf.php`.
+- Method: GET; query parameters: `api_key`, `dl_number`, and `dob` (DD-MM-YYYY).
+- Credential: shared Supabase Edge Function secret `DEVLOPER_API_KEY`.
+- Success must report `status: "success"`, top-level `verification_status: "SUCCESS"`, and `data.dl.dl_number`, `data.dl.dob`, `data.dl.pdf_base64`, and `data.dl.pdf_size`.
+- The adapter checks that the returned DL number and DOB exactly match the submitted values, validates bounded Base64 and the decoded `%PDF-` signature, and discards provider balance metadata. Provider charge is retained only in the internal order result for reconciliation; the customer-safe response removes it.
+- Provider cost reference: ₹6; customer price: ₹86; gross margin before payment fees: ₹80.
+- The draft service configuration is `docs/instant-api/dl-pdf-service-config.sql`; it is disabled and `authorization_verified=false` until separately approved and tested.
+
+**Privacy/activation blocker:** the provider's documented GET contract sends the DL number, date of birth and API key in the query string. Confirm POST support with the provider. If GET is the only supported method, document the provider's URL-log access/retention controls before activation. No provider call, secret update, database write, or deployment is part of this branch.
+
+
+## Developer API — Voter Mobile Link
+
+- Service slug: `voter-mobile-link`.
+- Endpoint: `https://dip.salmacyber.shop/api/v1/voter_mobile_link.php`.
+- Supported provider methods: GET and POST. Integration uses **POST** with `application/x-www-form-urlencoded` body to keep EPIC, mobile number and API key out of URL/access logs.
+- Body fields: `api_key`, `epic` (10-character alphanumeric EPIC, uppercased), and `mobile` (10 digits).
+- Shared server-side secret: `DEVLOPER_API_KEY`.
+- Provider cost: ₹10 per hit. Customer selling price is intentionally not changed by this integration; preserve the existing service price until the owner approves any price change.
+- Success must include `status: "success"`, `verification_status: "SUCCESS"`, and `data.voter.epic`, `data.voter.mobile`. The adapter requires exact EPIC and mobile match with the submitted values before reporting success.
+- Customer output includes the verified EPIC/mobile and the provider's name/state/message fields when present. Provider wallet balances and provider metadata are not exposed to the customer. Actual provider charge is retained only for internal reconciliation.
+- Service remains disabled/unverified in the draft configuration until provider credential, authorization, and price/margin checks are completed.
+
+**Privacy:** the provider supports POST, so this integration deliberately avoids sending voter identifiers or the API key in the URL query string. The customer portal still requires consent and lawful-purpose confirmation.
+
+
+## DEVLOPER Aadhaar-to-PAN — confirmed contract (branch-only)
+
+- Service slug: `aadhaar-to-pan`; endpoint: `https://dip.salmacyber.shop/api/v1/aadhaar_to_pan.php`.
+- Documented method: GET; required query parameters: `api_key` and `aadhaar_number` (12 digits).
+- Credential: shared Supabase Edge Function secret `DEVLOPER_API_KEY`; no new secret is required.
+- Input is validated server-side for 12 digits and the Aadhaar Verhoeff checksum before payment is created.
+- Success requires `status: "success"`, exact matching `data.aadhaar_to_pan.aadhaar_number`, `linked: true`, and a valid 10-character PAN format. A mismatched Aadhaar, unlinked result, malformed PAN or non-success response is rejected.
+- Provider sample charge: ₹3.50. Existing customer price remains ₹50; gross difference is ₹46.50 before payment fees, taxes, refunds and operating costs. The configuration draft records provider cost ₹3.50 and does not change customer price.
+- Provider `_meta` balances are discarded. Actual `_meta.charged` is retained only for internal reconciliation; customer output contains only the verified result fields.
+- Draft configuration: `docs/instant-api/aadhaar-to-pan-service-config.sql`. It keeps the service disabled and `authorization_verified=false`; it is not applied to any database.
+
+**Privacy/activation blocker:** the only documented method is GET, placing Aadhaar and the API key in the upstream query string. The gateway does not log the request URL or raw response, but upstream provider/proxy logs may retain them. Ask the provider to confirm POST support and, if unavailable, document access controls, retention and deletion for URL/access logs before activation. This service handles Aadhaar and PAN data; require explicit consent and a lawful purpose, minimize retention, and do not expose raw identifiers in analytics or logs. No provider call, secret change, database write, merge or production deployment is included in this branch.
+
+
+## Developer API privacy transport confirmation
+
+The provider has confirmed that GET and POST are both supported. The gateway deliberately uses form-encoded POST for Aadhaar-to-PAN, PAN Details, Learner Licence PDF, Driving Licence PDF and Voter Mobile Link so Aadhaar, PAN, licence identifiers, date of birth, EPIC, mobile numbers and the shared API key do not appear in URL query strings. The server allowlist requires POST for these four Developer API services. Existing SMM routes remain on their separately verified contracts.
