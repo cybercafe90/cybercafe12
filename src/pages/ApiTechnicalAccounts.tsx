@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import "./ApiTechnicalAccounts.css";
 import { UserPlus, RefreshCw, ShieldCheck, UserX, Mail } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import { Link } from "react-router-dom";
 
 type Operator = { user_id: string; email: string | null; access_role: "api_admin" | "developer" | "support_operator"; is_active: boolean; created_at: string };
 
@@ -59,7 +60,7 @@ export default function ApiTechnicalAccounts() {
   }
 
   return <section className="api-accounts" aria-labelledby="api-accounts-title">
-    <div className="api-accounts-heading"><div><span className="ia-eyebrow">OWNER ADMINISTRATION</span><h2 id="api-accounts-title">Technical operator accounts</h2><p>Create and control secure logins for your API support team.</p></div><button className="ia-button ia-button-muted" type="button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button></div>
+    <div className="api-accounts-heading"><div><span className="ia-eyebrow">OWNER ADMINISTRATION</span><h2 id="api-accounts-title">Technical operator accounts</h2><p>Create and control secure logins for your API support team.</p></div><div className="api-account-heading-actions"><Link className="ia-button ia-button-muted" to="/api-control/login">Open operator login</Link><button className="ia-button ia-button-muted" type="button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={14}/> Refresh</button></div></div>
     {error && <p className="ia-alert ia-error" role="alert">{error}</p>}
     {notice && <p className="ia-alert ia-success" role="status">{notice}</p>}
     <form className="api-account-form" onSubmit={createAccount}>
