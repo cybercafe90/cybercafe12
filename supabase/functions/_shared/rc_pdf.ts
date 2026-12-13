@@ -5,8 +5,8 @@ export function normalizeRcPdfInput(input: Record<string, unknown>): Record<stri
   const vehicleNumberRaw = typeof input.vehicle_number === "string"
     ? input.vehicle_number
     : typeof input.rcno === "string" ? input.rcno : "";
-  const vehicle_number = vehicleNumberRaw.toUpperCase().replace(/[\\s-]/g, "");
-  if (!/^[A-Z]{2}\\d{1,2}[A-Z]{1,3}\\d{1,4}$/.test(vehicle_number)) {
+  const vehicle_number = vehicleNumberRaw.toUpperCase().replace(/[\s-]/g, "");
+  if (!/^[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{1,4}$/.test(vehicle_number)) {
     throw new Error("Enter a valid vehicle registration number, for example UP41AJ1234.");
   }
 
@@ -27,7 +27,7 @@ export function normalizeRcPdfInput(input: Record<string, unknown>): Record<stri
 /** Parse a provider charge from the documented _meta.charged field. */
 export function parseProviderCost(value: unknown): number | null {
   if (typeof value !== "number" && typeof value !== "string") return null;
-  if (typeof value === "string" && !/^\\d+(?:\\.\\d{1,2})?$/.test(value.trim())) return null;
+  if (typeof value === "string" && !/^\d+(?:\.\d{1,2})?$/.test(value.trim())) return null;
   const amount = Number(value);
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
