@@ -131,13 +131,10 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   const fields: Record<string, string[]> = {
     "voter-mobile-link": ["epic_no", "mobile_no"],
     "aadhaar-to-pan": ["aadhaar_number"],
-    "pan-verification": ["pan"],
     "vehicle-rc-pdf": ["rcno"],
-    "number-details": ["mobileNumber"],
     "driving-licence-hd-pdf": ["dl", "dob"],
     "vahan-to-mobile": ["vrn"],
-    "voter-status": ["epic"],
-  };
+undefined  };
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
@@ -152,9 +149,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
     output[field] = value.trim();
   }
   if (slug === "aadhaar-to-pan" && !/^\d{12}$/.test(output.aadhaar_number)) throw new Error("Enter a valid 12-digit Aadhaar number.");
-  if (slug === "pan-verification" && !/^[A-Z]{5}\d{4}[A-Z]$/.test(output.pan.toUpperCase())) throw new Error("Enter a valid PAN format.");
   if (slug === "voter-mobile-link" && !/^\d{10}$/.test(output.mobile_no.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
-  if (slug === "number-details" && !/^\d{10}$/.test(output.mobileNumber.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "driving-licence-hd-pdf" && !/^\d{2}-\d{2}-\d{4}$/.test(output.dob)) throw new Error("Date of birth must be DD-MM-YYYY.");
   if (slug === "vahan-to-mobile") {
     output.vrn = output.vrn.replace(/\s+/g, "").toUpperCase();
