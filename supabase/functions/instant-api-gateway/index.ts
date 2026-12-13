@@ -5,6 +5,7 @@ import { normalizeDlPdfInput, isValidDlPdfBase64 } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput } from "../_shared/aadhaar_to_pan.ts";
 import { normalizePanDetailsInput, normalizePanDetailsResult } from "../_shared/pan_details.ts";
+import { normalizeLlPdfInput, isValidLlPdfBase64 } from "../_shared/ll_pdf.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
 
 const ORIGINS = new Set(["https://babacybercafe.in", "https://www.babacybercafe.in"]);
@@ -101,7 +102,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" {
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -133,6 +134,10 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/pan_details.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-pan-details";
+    if (service.slug === "learner-licence-pdf" &&
+        endpoint.pathname === "/api/v1/ll_pdf.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-ll-pdf";
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
   if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
@@ -167,6 +172,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "voter-mobile-link") return normalizeVoterMobileLinkInput(input);
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
+  if (slug === "learner-licence-pdf") return normalizeLlPdfInput(input);
   if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   if (slug === "driving-licence-hd-pdf") return normalizeDlPdfInput(input);
   const required = fields[slug];
@@ -197,7 +203,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
   let body: string | undefined;
-  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details") {
+  if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
@@ -213,7 +219,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
   const contentType = response.headers.get("content-type") || "";
   const raw = await response.text();
-  const maxResponseBytes = service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" ? 16_000_000 : 2_000_000;
+  const maxResponseBytes = service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
   if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
@@ -225,7 +231,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details") && providerState === "success");
+      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
@@ -290,6 +296,29 @@ async function callProvider(service: Service, input: Record<string, string>) {
       vehicle: typeof record.vehicle === "string" ? record.vehicle : input.vrn,
       mobile: typeof record.mobile === "string" ? record.mobile : null,
       application_no: typeof record.application_no === "string" ? record.application_no : null,
+    };
+  }
+  if (service.slug === "learner-licence-pdf" && result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
+    const ll = data.ll && typeof data.ll === "object" ? data.ll as Record<string, unknown> : {};
+    const requestedId = input.idNumber.toUpperCase();
+    const returnedId = typeof ll.id_number === "string" ? ll.id_number.trim().toUpperCase()
+      : typeof ll.app_number === "string" ? ll.app_number.trim().toUpperCase() : "";
+    const pdf = typeof ll.pdf_base64 === "string" ? ll.pdf_base64 : "";
+    if (record.verification_status !== "SUCCESS" || !returnedId || returnedId !== requestedId ||
+        !isValidLlPdfBase64(pdf)) {
+      return { __provider_failed: true, provider_error: "Provider returned an unverified or invalid Learner Licence PDF." };
+    }
+    return {
+      success: true,
+      status: "success",
+      verification_status: "SUCCESS",
+      message: "Learner Licence application PDF retrieved successfully.",
+      id_number: returnedId,
+      app_number: typeof ll.app_number === "string" ? ll.app_number.trim().toUpperCase() : returnedId,
+      pdf_base64: pdf,
+      pdf_size: typeof ll.pdf_size === "number" && Number.isFinite(ll.pdf_size) ? ll.pdf_size : null,
     };
   }
   if (service.slug === "driving-licence-hd-pdf" && result && typeof result === "object") {
