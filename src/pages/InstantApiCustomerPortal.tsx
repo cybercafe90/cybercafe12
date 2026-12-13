@@ -12,7 +12,7 @@ const iconFor = (slug: string) => slug.includes("voter") ? Vote : slug.includes(
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 const fields: Record<string, { name: string; label: string; placeholder: string; type?: string; maxLength?: number; pattern?: string; autoCapitalize?: string }[]> = {
   "voter-mobile-link": [{ name: "epic_no", label: "Voter EPIC number", placeholder: "10-character EPIC number", maxLength: 10, pattern: "[A-Za-z0-9]{10}", autoCapitalize: "characters" }, { name: "mobile_no", label: "Mobile number", placeholder: "10-digit mobile number", type: "tel", maxLength: 10, pattern: "[0-9]{10}" }],
-  "aadhaar-to-pan": [{ name: "aadhaar_number", label: "Aadhaar number", placeholder: "12-digit Aadhaar number" }],
+  "aadhaar-to-pan": [{ name: "aadhaar_number", label: "12-digit Aadhaar number", placeholder: "Enter 12-digit Aadhaar number", maxLength: 12, pattern: "[0-9]{12}", type: "tel" }],
   "pan-verification": [{ name: "pan", label: "PAN number", placeholder: "ABCDE1234F" }],
   "pan-details": [{ name: "pan", label: "PAN number", placeholder: "10-character PAN number", type: "text", maxLength: 10, pattern: "[A-Za-z]{5}[0-9]{4}[A-Za-z]", autoCapitalize: "characters" }],
   "learner-licence-pdf": [{ name: "idNumber", label: "LL application / ID number", placeholder: "Enter Learner Licence application number", maxLength: 25, pattern: "[A-Za-z0-9/-]{5,25}", autoCapitalize: "characters" }],
