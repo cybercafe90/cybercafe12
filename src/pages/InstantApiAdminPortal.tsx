@@ -50,7 +50,7 @@ export default function InstantApiAdminPortal() {
     setLoading(true);
     setError("");
     try {
-      const { data, error: queryError } = await supabase.from("instant_api_services").select("*").order("sort_order");
+      const { data, error: queryError } = await supabase.from("instant_api_services").select("*").eq("is_archived", false).order("sort_order");
       if (queryError) throw queryError;
       const rows = (data ?? []) as InstantService[];
       setItems(rows);
