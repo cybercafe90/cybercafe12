@@ -3,7 +3,7 @@ import { customerSafeResult } from "../_shared/customer_safe.ts";
 import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
-import { normalizeAadhaarToPanInput } from "../_shared/aadhaar_to_pan.ts";
+import { normalizeAadhaarToPanInput, normalizeAadhaarToPanResult } from "../_shared/aadhaar_to_pan.ts";
 import { normalizePanDetailsInput, normalizePanDetailsResult } from "../_shared/pan_details.ts";
 import { normalizeLlPdfInput, isValidLlPdfBase64 } from "../_shared/ll_pdf.ts";
 import { isDefinitiveProviderFailure } from "../_shared/provider_http.ts";
@@ -253,22 +253,9 @@ async function callProvider(service: Service, input: Record<string, string>) {
     return { success: true, status: "success", pan: normalized };
   }
   if (service.slug === "aadhaar-to-pan" && result && typeof result === "object") {
-    const record = result as Record<string, unknown>;
-    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
-    const details = data.aadhaar_to_pan && typeof data.aadhaar_to_pan === "object" ? data.aadhaar_to_pan as Record<string, unknown> : {};
-    const pan = typeof details.pan_number === "string" ? details.pan_number.trim().toUpperCase() : "";
-    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    if (details.linked !== true || !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) {
-      return { __provider_failed: true, provider_error: "The provider could not confirm a valid linked PAN for this Aadhaar." };
-    }
-    return {
-      success: true,
-      status: "success",
-      message: typeof record.message === "string" ? record.message.slice(0, 120) : "Linked PAN retrieved successfully.",
-      pan_number: pan,
-      linked: true,
-      cost_deducted: meta.charged,
-    };
+    const normalized = normalizeAadhaarToPanResult(result, input);
+    if (!normalized) return { __provider_failed: true, provider_error: "Provider returned an unlinked, invalid, or mismatched Aadhaar-to-PAN result." };
+    return normalized;
   }
   if (service.slug === "voter-mobile-link" && result && typeof result === "object") {
     const normalized = normalizeVoterMobileLinkResult(result, input);
