@@ -30,14 +30,6 @@ function reply(request: Request, data: unknown, status = 200) {
 function hex(buf: ArrayBuffer) { return [...new Uint8Array(buf)].map(v => v.toString(16).padStart(2, "0")).join(""); }
 function b64(bytes: Uint8Array) { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""); }
 function unb64(value: string) { const s = atob(value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
-function bytesToBase64(bytes: Uint8Array) {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
-  }
-  return btoa(binary);
-}
 async function readBoundedResponse(response: Response, maxBytes: number): Promise<Uint8Array> {
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
@@ -263,34 +255,6 @@ async function callProvider(service: Service, input: Record<string, string>, ord
   const contentType = response.headers.get("content-type") || "";
   const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" || service.slug === "vehicle-rc-pdf" ? 16_000_000 : 2_000_000;
   const responseBytes = await readBoundedResponse(response, maxResponseBytes);
-  if (service.slug === "vehicle-rc-pdf" &&
-      (contentType.toLowerCase().includes("application/pdf") ||
-       new TextDecoder().decode(responseBytes.subarray(0, 5)) === "%PDF-")) {
-    const header = new TextDecoder().decode(responseBytes.subarray(0, 5));
-    const tail = new TextDecoder().decode(responseBytes.subarray(Math.max(0, responseBytes.length - 1024)));
-    if (header !== "%PDF-" || !tail.includes("%%EOF") || responseBytes.byteLength < 100) {
-      return { __provider_failed: true, provider_error_code: "provider_invalid_pdf_stream" };
-    }
-    console.info("instant-api-provider", {
-      orderId,
-      serviceSlug: service.slug,
-      phase: "success",
-      responseType: "application/pdf",
-      responseBytes: responseBytes.byteLength,
-      durationMs,
-      providerRequestId,
-    });
-    return {
-      success: true,
-      status: "success",
-      message: "Vehicle Registration Certificate PDF retrieved successfully.",
-      vehicle_number: input.vehicle_number,
-      type: input.type,
-      pdf_base64: bytesToBase64(responseBytes),
-      pdf_size: responseBytes.byteLength,
-      cost_deducted: null,
-    };
-  }
   const raw = new TextDecoder().decode(responseBytes);
   console.info("instant-api-provider", {
     orderId,
