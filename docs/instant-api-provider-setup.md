@@ -167,3 +167,17 @@ The supplied API documentation confirms:
 - Service remains disabled/unverified in the draft configuration until provider credential, authorization, and price/margin checks are completed.
 
 **Privacy:** the provider supports POST, so this integration deliberately avoids sending voter identifiers or the API key in the URL query string. The customer portal still requires consent and lawful-purpose confirmation.
+
+
+## DEVLOPER Aadhaar-to-PAN — confirmed contract (branch-only)
+
+- Service slug: `aadhaar-to-pan`; endpoint: `https://dip.salmacyber.shop/api/v1/aadhaar_to_pan.php`.
+- Documented method: GET; required query parameters: `api_key` and `aadhaar_number` (12 digits).
+- Credential: shared Supabase Edge Function secret `DEVLOPER_API_KEY`; no new secret is required.
+- Input is validated server-side for 12 digits and the Aadhaar Verhoeff checksum before payment is created.
+- Success requires `status: "success"`, exact matching `data.aadhaar_to_pan.aadhaar_number`, `linked: true`, and a valid 10-character PAN format. A mismatched Aadhaar, unlinked result, malformed PAN or non-success response is rejected.
+- Provider sample charge: ₹3.50. Existing customer price remains ₹50; gross difference is ₹46.50 before payment fees, taxes, refunds and operating costs. The configuration draft records provider cost ₹3.50 and does not change customer price.
+- Provider `_meta` balances are discarded. Actual `_meta.charged` is retained only for internal reconciliation; customer output contains only the verified result fields.
+- Draft configuration: `docs/instant-api/aadhaar-to-pan-service-config.sql`. It keeps the service disabled and `authorization_verified=false`; it is not applied to any database.
+
+**Privacy/activation blocker:** the only documented method is GET, placing Aadhaar and the API key in the upstream query string. The gateway does not log the request URL or raw response, but upstream provider/proxy logs may retain them. Ask the provider to confirm POST support and, if unavailable, document access controls, retention and deletion for URL/access logs before activation. This service handles Aadhaar and PAN data; require explicit consent and a lawful purpose, minimize retention, and do not expose raw identifiers in analytics or logs. No provider call, secret change, database write, merge or production deployment is included in this branch.
