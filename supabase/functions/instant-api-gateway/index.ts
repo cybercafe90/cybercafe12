@@ -212,7 +212,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
-  } else {
+  } else if (service.slug !== "voter-mobile-link") {
     // PAN Verification's executable cURL examples use Bearer auth.
     // Do not also place the credential in the URL query string.
     headers.set("Authorization", "Bearer " + apiKey);
