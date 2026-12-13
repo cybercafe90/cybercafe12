@@ -713,6 +713,44 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    if (action === "reconcile_payment") {
+      const orderId = typeof body.orderId === "string" ? body.orderId : "";
+      const token = typeof body.retrievalToken === "string" ? body.retrievalToken : "";
+      if (!/^[0-9a-f-]{36}$/i.test(orderId) || !token) return reply(request, { error: "Order recovery data is invalid." }, 400);
+      const { data: order, error } = await admin.from("instant_api_orders").select("*").eq("id", orderId).maybeSingle();
+      if (error) throw error;
+      if (!order || !equal(await sha(token), order.retrieval_token_hash)) return reply(request, { error: "Order could not be verified." }, 404);
+      if (order.status !== "payment_pending" && order.status !== "paid") {
+        return reply(request, { orderId, status: order.status });
+      }
+      if (!order.razorpay_order_id) return reply(request, { orderId, status: order.status });
+      const paymentList = await razorpay("/orders/" + encodeURIComponent(order.razorpay_order_id) + "/payments", "GET");
+      const payments = Array.isArray(paymentList.items) ? paymentList.items as Record<string, unknown>[] : [];
+      const captured = payments.filter(payment =>
+        payment.status === "captured" &&
+        payment.captured === true &&
+        payment.order_id === order.razorpay_order_id &&
+        Number(payment.amount) === Math.round(Number(order.customer_price) * 100) &&
+        payment.currency === "INR" &&
+        payment.notes && typeof payment.notes === "object" &&
+        (payment.notes as Record<string, unknown>).instant_api_order_id === order.id
+      );
+      if (captured.length === 0) return reply(request, { orderId, status: order.status });
+      if (captured.length > 1) {
+        console.error("instant-api-payment-reconciliation", { orderId, issue: "multiple_captured_payments" });
+        return reply(request, { orderId, status: "payment_verification_pending", message: "More than one captured payment needs owner reconciliation. Do not pay again." }, 409);
+      }
+      const paymentId = typeof captured[0].id === "string" ? captured[0].id : "";
+      if (!paymentId) return reply(request, { orderId, status: "payment_verification_pending" }, 409);
+      const { data: updated, error: updateError } = await admin.from("instant_api_orders")
+        .update({ status: "paid", razorpay_payment_id: paymentId, paid_at: new Date().toISOString() })
+        .eq("id", order.id).in("status", ["payment_pending", "paid"]).select("*").maybeSingle();
+      if (updateError) throw updateError;
+      const current = updated || order;
+      const result = await fulfill(admin, current);
+      return reply(request, { verified: true, orderId, reconciled: true, ...result });
+    }
+
     if (action === "verify_payment") {
       const orderId = typeof body.orderId === "string" ? body.orderId : "";
       const token = typeof body.retrievalToken === "string" ? body.retrievalToken : "";
