@@ -97,7 +97,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" {
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -109,6 +109,10 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/vahan_to_mobile.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-vahan";
+    if (service.slug === "vehicle-rc-pdf" &&
+        endpoint.pathname === "/api/v1/rc_pdf.php" &&
+        service.http_method.toUpperCase() === "GET" &&
+        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-rc";
     throw new Error("DEVLOPER service protocol is not verified. Payment must not be collected.");
   }
   if (endpoint.hostname !== SMM_BASE_HOST) throw new Error("Provider host is not approved.");
@@ -140,6 +144,7 @@ function validateInput(slug: string, input: Record<string, unknown>) {
     "vahan-to-mobile": ["vrn"],
     "voter-status": ["epic"],
   };
+  if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   const required = fields[slug];
   if (!required) throw new Error("Unsupported service.");
   const output: Record<string, string> = {};
@@ -153,7 +158,6 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "voter-mobile-link" && !/^\d{10}$/.test(output.mobile_no.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "number-details" && !/^\d{10}$/.test(output.mobileNumber.replace(/\D/g, ""))) throw new Error("Enter a valid 10-digit mobile number.");
   if (slug === "driving-licence-hd-pdf" && !/^\d{2}-\d{2}-\d{4}$/.test(output.dob)) throw new Error("Date of birth must be DD-MM-YYYY.");
-  if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   if (slug === "vahan-to-mobile") {
     output.vrn = output.vrn.replace(/\s+/g, "").toUpperCase();
     if (!/^[A-Z0-9]{5,15}$/.test(output.vrn)) throw new Error("Enter a valid vehicle registration number without spaces.");
@@ -173,7 +177,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     params.set("api_key", apiKey);
     headers.set("Content-Type", "application/x-www-form-urlencoded");
     body = params.toString();
-  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile") {
+  } else if (service.slug === "aadhaar-to-pan" || service.slug === "number-details" || service.slug === "vahan-to-mobile" || service.slug === "vehicle-rc-pdf") {
     params.set("api_key", apiKey);
     url += "?" + params.toString();
   } else {
@@ -199,8 +203,11 @@ async function callProvider(service: Service, input: Record<string, string>) {
   }
   if (result && typeof result === "object") {
     const record = result as Record<string, unknown>;
-    if (record.success !== true && record.status !== true) {
-      const state = typeof record.status === "string" ? record.status.toLowerCase() : "";
+    const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
+    const confirmedSuccess = record.success === true || record.status === true ||
+      (service.slug === "vehicle-rc-pdf" && providerState === "success");
+    if (!confirmedSuccess) {
+      const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
       if (["pending", "processing", "queued"].includes(state) || /pending|processing|queued|in progress/.test(message)) {
         return { __provider_pending: true, provider_order_id: typeof record.order_id === "string" ? record.order_id : null };
@@ -210,7 +217,6 @@ async function callProvider(service: Service, input: Record<string, string>) {
   }
   if (service.slug === "vahan-to-mobile" && result && typeof result === "object") {
     const record = result as Record<string, unknown>;
-    // Do not return provider billing or wallet metadata to customers.
     return {
       success: true,
       status: record.status,
@@ -218,6 +224,26 @@ async function callProvider(service: Service, input: Record<string, string>) {
       vehicle: typeof record.vehicle === "string" ? record.vehicle : input.vrn,
       mobile: typeof record.mobile === "string" ? record.mobile : null,
       application_no: typeof record.application_no === "string" ? record.application_no : null,
+    };
+  }
+  if (service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
+    const rcPdf = data.rc_pdf && typeof data.rc_pdf === "object" ? data.rc_pdf as Record<string, unknown> : {};
+    const pdf = typeof rcPdf.pdf_base64 === "string" ? rcPdf.pdf_base64 : "";
+    if (!pdf || pdf.length > 14_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf)) {
+      return { __provider_failed: true, provider_error: "Provider returned an invalid RC PDF document." };
+    }
+    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
+    return {
+      success: true,
+      status: "success",
+      message: typeof record.message === "string" ? record.message.slice(0, 120) : "RC PDF retrieved successfully.",
+      vehicle_number: typeof rcPdf.vehicle_number === "string" ? rcPdf.vehicle_number : input.vehicle_number,
+      type: rcPdf.type === "chip" ? "chip" : "nonchip",
+      pdf_base64: pdf,
+      pdf_size: typeof rcPdf.pdf_size === "number" ? rcPdf.pdf_size : null,
+      cost_deducted: meta.charged,
     };
   }
   return result;
