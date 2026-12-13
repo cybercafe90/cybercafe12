@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import "./InstantApiAdminPortal.css";
 import InstantApiOperations from "./InstantApiOperations";
+import ApiTechnicalAccounts from "./ApiTechnicalAccounts";
+import "./ApiTechnicalAccounts.css";
 
 type InstantService = {
   slug: string;
@@ -230,6 +232,7 @@ export default function InstantApiAdminPortal() {
           </div>
           <div className="ia-warning"><SlidersHorizontal size={17}/><p><b>Operational boundary:</b> This page controls the service catalogue, customer prices and availability. Provider requests and payment verification run server-side through the Instant API gateway. Never mark an order paid or completed manually. Confirm provider authorisation and the documented consent process before enabling a service; monitor real outcomes in the Operations Centre below.</p></div>
           <InstantApiOperations />
+          <ApiTechnicalAccounts />
         </section>
       </div>
     </main>
