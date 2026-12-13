@@ -14,7 +14,7 @@ values
    'Retrieve a verified Driving Licence PDF using licence number and date of birth.',
    'Developer API',
    'https://dip.salmacyber.shop/api/v1/dl_pdf.php',
-   'GET',
+   'POST',
    'DEVLOPER_API_KEY',
    6.00,
    86.00,
