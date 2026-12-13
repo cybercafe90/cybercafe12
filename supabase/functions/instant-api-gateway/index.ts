@@ -113,7 +113,7 @@ function assertProviderConfiguration(service: Service): "devloper-vahan" | "devl
   if (service.api_key_secret_name !== "DEVLOPER_API_KEY") {
     throw new Error("Developer API credential configuration is not approved.");
   }
-  const allowed: Record<string, { path: string; method: string; config: "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" }> = {
+  const allowed: Record<string, { path: string; method: string; config: "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" | "devloper-rc-pdf" }> = {
     "vahan-to-mobile": { path: "/api/v1/vahan_to_mobile.php", method: "GET", config: "devloper-vahan" },
     "voter-mobile-link": { path: "/api/v1/voter_mobile_link.php", method: "POST", config: "devloper-voter-mobile-link" },
     "aadhaar-to-pan": { path: "/api/v1/aadhaar_to_pan.php", method: "POST", config: "devloper-aadhaar-to-pan" },
