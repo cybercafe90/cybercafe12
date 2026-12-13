@@ -602,7 +602,10 @@ Deno.serve(async (request: Request) => {
         if (!Number.isFinite(promoPrice) || promoPrice < 1) return reply(request, { error: "The public ₹1 RC test has expired or its single test checkout has already been used. The regular price will apply." }, 409);
         customerPrice = promoPrice;
       }
-      if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
+      if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) {
+        if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
+        return reply(request, { error: "Payment gateway is not configured." }, 503);
+      }
       const idem = request.headers.get("x-idempotency-key") || body.idempotencyKey;
       if (typeof idem !== "string" || idem.length < 16 || idem.length > 128) {
         if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
@@ -623,7 +626,10 @@ Deno.serve(async (request: Request) => {
         status: "payment_pending", idempotency_key_hash: idemHash, request_ciphertext: requestCipher,
         retrieval_token_hash: await sha(token), retrieval_token_ciphertext: tokenCipher,
       }).select("*").single();
-      if (insertError) throw insertError;
+      if (insertError) {
+        if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
+        throw insertError;
+      }
       try {
         const amount = Math.round(customerPrice * 100);
         if (!Number.isSafeInteger(amount) || amount < 100) throw new Error("Invalid service price.");
