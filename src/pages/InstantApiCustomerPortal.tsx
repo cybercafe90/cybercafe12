@@ -115,17 +115,7 @@ export default function InstantApiCustomerPortal() {
       attempts += 1;
       try {
         let tracked: GatewayResult;
-        if (orderStatus === "payment_verification_pending" &&
-            activeOrder.razorpayPaymentId && activeOrder.razorpaySignature) {
-          tracked = await callFunction<GatewayResult>("instant-api-gateway", {
-            action: "verify_payment",
-            orderId: activeOrder.orderId,
-            retrievalToken: activeOrder.retrievalToken,
-            razorpayOrderId: activeOrder.razorpayOrderId,
-            razorpayPaymentId: activeOrder.razorpayPaymentId,
-            razorpaySignature: activeOrder.razorpaySignature,
-          });
-        } else if (!orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending") {
+        if (!orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending") {
           tracked = await callFunction<GatewayResult>("instant-api-gateway", {
             action: "reconcile_payment",
             orderId: activeOrder.orderId,
@@ -289,27 +279,17 @@ export default function InstantApiCustomerPortal() {
     if (!activeOrder) return;
     setBusy(true);
     try {
-      const tracked = orderStatus === "payment_verification_pending" &&
-        activeOrder.razorpayPaymentId && activeOrder.razorpaySignature
+      const tracked = !orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending"
         ? await callFunction<GatewayResult>("instant-api-gateway", {
-            action: "verify_payment",
+            action: "reconcile_payment",
             orderId: activeOrder.orderId,
             retrievalToken: activeOrder.retrievalToken,
-            razorpayOrderId: activeOrder.razorpayOrderId,
-            razorpayPaymentId: activeOrder.razorpayPaymentId,
-            razorpaySignature: activeOrder.razorpaySignature,
           })
-        : !orderStatus || orderStatus === "payment_pending" || orderStatus === "payment_verification_pending"
-          ? await callFunction<GatewayResult>("instant-api-gateway", {
-              action: "reconcile_payment",
-              orderId: activeOrder.orderId,
-              retrievalToken: activeOrder.retrievalToken,
-            })
-          : await callFunction<GatewayResult>("instant-api-gateway", {
-              action: "retrieve_order",
-              orderId: activeOrder.orderId,
-              retrievalToken: activeOrder.retrievalToken,
-            });
+        : await callFunction<GatewayResult>("instant-api-gateway", {
+            action: "retrieve_order",
+            orderId: activeOrder.orderId,
+            retrievalToken: activeOrder.retrievalToken,
+          });
       setOrderStatus(tracked.status || "processing");
       if (tracked.status === "succeeded") {
         const completed = tracked.result !== undefined ? tracked : await callFunction<GatewayResult>("instant-api-gateway", {
