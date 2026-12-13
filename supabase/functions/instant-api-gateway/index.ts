@@ -102,7 +102,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
 }
 type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
 
-function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" {
+function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan" | "devloper-rc" | "devloper-dl-pdf" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" {
   let endpoint: URL;
   try { endpoint = new URL(service.endpoint_url); }
   catch { throw new Error("Provider endpoint is invalid."); }
@@ -118,10 +118,6 @@ function assertProviderConfiguration(service: Service): "smm" | "devloper-vahan"
         endpoint.pathname === "/api/v1/rc_pdf.php" &&
         service.http_method.toUpperCase() === "GET" &&
         service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-rc";
-    if (service.slug === "driving-licence-hd-pdf" &&
-        endpoint.pathname === "/api/v1/dl_pdf.php" &&
-        service.http_method.toUpperCase() === "GET" &&
-        service.api_key_secret_name === "DEVLOPER_API_KEY") return "devloper-dl";
     if (service.slug === "voter-mobile-link" &&
         endpoint.pathname === "/api/v1/voter_mobile_link.php" &&
         service.http_method.toUpperCase() === "GET" &&
