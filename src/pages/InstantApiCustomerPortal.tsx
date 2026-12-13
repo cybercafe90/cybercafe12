@@ -111,7 +111,7 @@ export default function InstantApiCustomerPortal() {
     let timer: number | undefined;
     let attempts = 0;
     const poll = async () => {
-      if (cancelled || attempts >= 90) return;
+      if (cancelled || attempts >= 24) return;
       attempts += 1;
       try {
         let tracked: GatewayResult;
@@ -164,7 +164,7 @@ export default function InstantApiCustomerPortal() {
       } catch {
         if (!cancelled) setNotice("We are checking your order status. Keep this order reference and do not pay again.");
       }
-      if (!cancelled) timer = window.setTimeout(poll, 5000);
+      if (!cancelled) timer = window.setTimeout(poll, Math.min(30000, 2500 * (2 ** Math.min(attempts, 4))));
     };
     timer = window.setTimeout(poll, 2500);
     return () => {
