@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import "./ApiTechnicalAccounts.css";
 import { UserPlus, RefreshCw, ShieldCheck, UserX, Mail } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
