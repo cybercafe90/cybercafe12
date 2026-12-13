@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
-import { normalizeRcPdfInput, parseProviderCost, isValidRcPdfBase64 } from "../_shared/rc_pdf.ts";
+import { parseProviderCost } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput, normalizeAadhaarToPanResult } from "../_shared/aadhaar_to_pan.ts";
@@ -142,7 +142,6 @@ function validateInput(slug: string, input: Record<string, unknown>) {
   if (slug === "aadhaar-to-pan") return normalizeAadhaarToPanInput(input);
   if (slug === "pan-details") return normalizePanDetailsInput(input);
   if (slug === "learner-licence-pdf") return normalizeLlPdfInput(input);
-  if (slug === "vehicle-rc-pdf") return normalizeRcPdfInput(input);
   if (slug === "driving-licence-hd-pdf") return normalizeDlPdfInput(input);
   const required = fields[slug];
   if (!required) throw new Error("Unsupported service.");
@@ -168,10 +167,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   const endpoint = new URL(service.endpoint_url);
   const apiKey = Deno.env.get(service.api_key_secret_name);
   if (!apiKey) throw new Error("Provider credential is missing: " + service.api_key_secret_name);
-  const providerInput = providerConfig === "devloper-rc"
-    ? { vehicle_number: input.rcno, type: input.chiptype === "1" ? "chip" : "nonchip" }
-    : input;
-  const params = new URLSearchParams(providerInput);
+  const params = new URLSearchParams(input);
   const headers = new Headers({ Accept: "application/json" });
   let url = endpoint.toString();
   const requestInit: RequestInit = {
@@ -204,7 +200,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
   if (!response.ok) throw new Error("Provider returned HTTP " + response.status);
   const contentType = response.headers.get("content-type") || "";
   const raw = await response.text();
-  const maxResponseBytes = service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
+  const maxResponseBytes = service.slug === "driving-licence-hd-pdf" || service.slug === "learner-licence-pdf" ? 16_000_000 : 2_000_000;
   if (raw.length > maxResponseBytes) throw new Error("Provider response exceeded the permitted size.");
   let result: unknown;
   if (contentType.includes("application/json") || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) {
@@ -216,7 +212,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
+      ((service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
@@ -282,26 +278,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     }
     return normalized;
   }
-  if (providerConfig === "devloper-rc" && service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
-    const record = result as Record<string, unknown>;
-    const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
-    const rcPdf = data.rc_pdf && typeof data.rc_pdf === "object" ? data.rc_pdf as Record<string, unknown> : {};
-    const pdf = typeof rcPdf.pdf_base64 === "string" ? rcPdf.pdf_base64 : "";
-    if (!isValidRcPdfBase64(pdf)) {
-      return { __provider_failed: true, provider_error: "Provider returned an invalid RC PDF document." };
-    }
-    const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
-    return {
-      success: true,
-      status: "success",
-      message: typeof record.message === "string" ? record.message.slice(0, 120) : "RC PDF retrieved successfully.",
-      vehicle_number: typeof rcPdf.vehicle_number === "string" ? rcPdf.vehicle_number : input.rcno,
-      type: rcPdf.type === "chip" ? "chip" : "nonchip",
-      pdf_base64: pdf,
-      pdf_size: typeof rcPdf.pdf_size === "number" ? rcPdf.pdf_size : null,
-      cost_deducted: meta.charged,
-    };
-  }
+
   return result;
 }
 type InstantOrder = { id: string; service_slug: string; request_ciphertext: string; status: string; customer_price: number; razorpay_payment_id?: string | null };
