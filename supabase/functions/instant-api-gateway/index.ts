@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
 import { customerSafeResult } from "../_shared/customer_safe.ts";
-import { normalizeRcPdfInput, parseProviderCost } from "../_shared/rc_pdf.ts";
+import { normalizeRcPdfInput, parseProviderCost, isValidRcPdfBase64 } from "../_shared/rc_pdf.ts";
 import { normalizeDlPdfInput, normalizeDlPdfResult } from "../_shared/dl_pdf.ts";
 import { normalizeVoterMobileLinkInput, normalizeVoterMobileLinkResult } from "../_shared/voter_mobile_link.ts";
 import { normalizeAadhaarToPanInput, normalizeAadhaarToPanResult } from "../_shared/aadhaar_to_pan.ts";
@@ -311,12 +311,12 @@ async function callProvider(service: Service, input: Record<string, string>) {
     }
     return normalized;
   }
-  if (service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
+  if (providerConfig === "devloper-rc" && service.slug === "vehicle-rc-pdf" && result && typeof result === "object") {
     const record = result as Record<string, unknown>;
     const data = record.data && typeof record.data === "object" ? record.data as Record<string, unknown> : {};
     const rcPdf = data.rc_pdf && typeof data.rc_pdf === "object" ? data.rc_pdf as Record<string, unknown> : {};
     const pdf = typeof rcPdf.pdf_base64 === "string" ? rcPdf.pdf_base64 : "";
-    if (!pdf || pdf.length > 14_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(pdf)) {
+    if (!isValidRcPdfBase64(pdf)) {
       return { __provider_failed: true, provider_error: "Provider returned an invalid RC PDF document." };
     }
     const meta = record._meta && typeof record._meta === "object" ? record._meta as Record<string, unknown> : {};
@@ -324,7 +324,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
       success: true,
       status: "success",
       message: typeof record.message === "string" ? record.message.slice(0, 120) : "RC PDF retrieved successfully.",
-      vehicle_number: typeof rcPdf.vehicle_number === "string" ? rcPdf.vehicle_number : input.vehicle_number,
+      vehicle_number: typeof rcPdf.vehicle_number === "string" ? rcPdf.vehicle_number : input.rcno,
       type: rcPdf.type === "chip" ? "chip" : "nonchip",
       pdf_base64: pdf,
       pdf_size: typeof rcPdf.pdf_size === "number" ? rcPdf.pdf_size : null,
