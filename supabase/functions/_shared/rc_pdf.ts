@@ -25,6 +25,11 @@ export function parseProviderCost(value: unknown): number | null {
 }
 
 export function isValidRcPdfBase64(value: string): boolean {
-  return value.length > 0 && value.length <= MAX_RC_PDF_BASE64_LENGTH &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+  if (!value || value.length > MAX_RC_PDF_BASE64_LENGTH || value.length % 4 !== 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) return false;
+  try {
+    return atob(value.slice(0, 12)).startsWith("%PDF-");
+  } catch {
+    return false;
+  }
 }
