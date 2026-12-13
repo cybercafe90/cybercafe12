@@ -13,7 +13,7 @@ values
    'Retrieve a Learner Licence application PDF using its application / ID number. Provider contract documented; activation pending review.',
    'Developer API',
    'https://dip.salmacyber.shop/api/v1/ll_pdf.php',
-   'GET',
+   'POST',
    'DEVLOPER_API_KEY',
    6.00,
    50.00,
