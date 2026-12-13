@@ -99,7 +99,7 @@ async function razorpay(path: string, method: string, body?: unknown, extraHeade
   if (!response.ok) throw new Error("Razorpay request failed with status " + response.status);
   return json;
 }
-type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean };
+type Service = { slug: string; provider_name?: string; endpoint_url: string; http_method: string; api_key_secret_name: string; customer_price: number; provider_cost: number | null; is_enabled: boolean; authorization_verified: boolean; is_archived?: boolean };
 
 function assertProviderConfiguration(service: Service): "devloper-vahan" | "devloper-voter-mobile-link" | "devloper-aadhaar-to-pan" | "devloper-pan-details" | "devloper-ll-pdf" | "devloper-dl-pdf" | "devloper-rc-pdf" {
   let endpoint: URL;
@@ -301,7 +301,7 @@ async function fulfill(admin: ReturnType<typeof client>, order: InstantOrder) {
   };
   const { data: service, error: serviceError } = await admin.from("instant_api_services").select("*").eq("slug", order.service_slug).maybeSingle();
   if (serviceError) return await failBeforeProvider("service_config_lookup_failed");
-  if (!service || !service.is_enabled || !service.authorization_verified) return await failBeforeProvider("service_not_authorized_at_fulfilment");
+  if (!service || service.is_archived === true || !service.is_enabled || !service.authorization_verified) return await failBeforeProvider("service_not_authorized_at_fulfilment");
   try { assertProviderConfiguration(service as Service); }
   catch { return await failBeforeProvider("provider_contract_not_approved"); }
   if (!Deno.env.get(service.api_key_secret_name)) return await failBeforeProvider("provider_credential_missing");
@@ -390,7 +390,7 @@ Deno.serve(async (request: Request) => {
         .select("slug,name,provider_name,endpoint_url,http_method,api_key_secret_name,customer_price,provider_cost,is_enabled,authorization_verified")
         .eq("slug", slug).maybeSingle();
       if (serviceError) throw serviceError;
-      if (!service) return reply(request, { error: "Service not found." }, 404);
+      if (!service || service.is_archived === true) return reply(request, { error: "Service not found." }, 404);
       if (body.enabled === true) {
         try { assertProviderConfiguration(service as Service); }
         catch { return reply(request, { error: "This provider endpoint or protocol is not approved. The service remains disabled." }, 409); }
@@ -575,7 +575,7 @@ Deno.serve(async (request: Request) => {
       if (typeof body.lawfulPurpose !== "string" || body.lawfulPurpose.trim().length < 8 || body.lawfulPurpose.length > 300) return reply(request, { error: "Please provide a brief lawful purpose." }, 400);
       const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
       const input = validateInput(slug, body.input && typeof body.input === "object" ? body.input : {});
-      const { data: service, error } = await admin.from("instant_api_services").select("*").eq("slug", slug).eq("is_enabled", true).eq("authorization_verified", true).maybeSingle();
+      const { data: service, error } = await admin.from("instant_api_services").select("*").eq("slug", slug).eq("is_enabled", true).eq("authorization_verified", true).eq("is_archived", false).maybeSingle();
       if (error) throw error;
       if (!service) return reply(request, { error: "This service is not currently available." }, 409);
       try {
