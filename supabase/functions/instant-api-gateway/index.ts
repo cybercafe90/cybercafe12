@@ -565,12 +565,14 @@ Deno.serve(async (request: Request) => {
     }
 
     if (action === "catalog") {
+      await admin.rpc("expire_public_rc_test_promo");
       const { data, error } = await admin.from("instant_api_services").select("slug,name,description,customer_price,is_featured,sort_order,is_enabled,authorization_verified").eq("is_enabled", true).eq("authorization_verified", true).eq("is_archived", false).order("sort_order");
       if (error) throw error;
       return reply(request, { services: data ?? [] });
     }
 
     if (action === "create_order") {
+      await admin.rpc("expire_public_rc_test_promo");
       if (body.consent !== true || body.authorisedUse !== true) return reply(request, { error: "Please confirm consent and that you are authorised to request this record." }, 400);
       if (typeof body.lawfulPurpose !== "string" || body.lawfulPurpose.trim().length < 8 || body.lawfulPurpose.length > 300) return reply(request, { error: "Please provide a brief lawful purpose." }, 400);
       const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
@@ -587,10 +589,18 @@ Deno.serve(async (request: Request) => {
       }
       const secret = Deno.env.get(service.api_key_secret_name);
       if (!secret) return reply(request, { error: "Service credentials are not configured. Please contact support." }, 503);
-      const customerPrice = Number(service.customer_price);
+      let customerPrice = Number(service.customer_price);
       const providerCost = service.provider_cost == null ? null : Number(service.provider_cost);
-      if (providerCost === null || !Number.isFinite(customerPrice) || !Number.isFinite(providerCost) || customerPrice <= providerCost) {
+      if (providerCost === null || !Number.isFinite(customerPrice) || !Number.isFinite(providerCost)) {
         return reply(request, { error: "This service is temporarily unavailable while its provider cost and customer price are being verified. No payment has been taken." }, 409);
+      }
+      if (customerPrice <= providerCost) {
+        if (slug !== "vehicle-rc-pdf") return reply(request, { error: "This service is temporarily unavailable while its provider cost and customer price are being verified. No payment has been taken." }, 409);
+        const { data: reservedPrice, error: reserveError } = await admin.rpc("reserve_public_rc_test_promo");
+        if (reserveError) throw new Error("Temporary RC test checkout is unavailable.");
+        const promoPrice = Number(reservedPrice);
+        if (!Number.isFinite(promoPrice) || promoPrice < 1) return reply(request, { error: "The public ₹1 RC test has expired or its single test checkout has already been used. The regular price will apply." }, 409);
+        customerPrice = promoPrice;
       }
       if (!Deno.env.get("RAZORPAY_KEY_ID") || !Deno.env.get("RAZORPAY_KEY_SECRET")) return reply(request, { error: "Payment gateway is not configured." }, 503);
       const idem = request.headers.get("x-idempotency-key") || body.idempotencyKey;
@@ -605,13 +615,13 @@ Deno.serve(async (request: Request) => {
       const requestCipher = await encrypt({ providerInput: input, lawfulPurpose: body.lawfulPurpose.trim() });
       const tokenCipher = await encrypt(token);
       const { data: order, error: insertError } = await admin.from("instant_api_orders").insert({
-        service_slug: slug, customer_price: service.customer_price, provider_cost_at_order: service.provider_cost,
+        service_slug: slug, customer_price: customerPrice, provider_cost_at_order: service.provider_cost,
         status: "payment_pending", idempotency_key_hash: idemHash, request_ciphertext: requestCipher,
         retrieval_token_hash: await sha(token), retrieval_token_ciphertext: tokenCipher,
       }).select("*").single();
       if (insertError) throw insertError;
       try {
-        const amount = Math.round(Number(service.customer_price) * 100);
+        const amount = Math.round(customerPrice * 100);
         if (!Number.isSafeInteger(amount) || amount < 100) throw new Error("Invalid service price.");
         const rp = await razorpay("/orders", "POST", { amount, currency: "INR", receipt: order.id, notes: { instant_api_order_id: order.id, service_slug: slug } });
         if (typeof rp.id !== "string" || rp.amount !== amount || rp.currency !== "INR") throw new Error("Payment gateway returned an invalid order.");
@@ -620,6 +630,7 @@ Deno.serve(async (request: Request) => {
         return reply(request, { orderId: order.id, retrievalToken: token, razorpayOrderId: rp.id, amount, currency: "INR", keyId: Deno.env.get("RAZORPAY_KEY_ID") });
       } catch (error) {
         await admin.from("instant_api_orders").update({ status: "failed", provider_error_code: "payment_order_creation_failed" }).eq("id", order.id);
+        if (slug === "vehicle-rc-pdf" && customerPrice <= Number(providerCost)) await admin.rpc("release_public_rc_test_promo");
         throw error;
       }
     }
@@ -642,6 +653,7 @@ Deno.serve(async (request: Request) => {
       const { data: updated, error: updateError } = await admin.from("instant_api_orders").update({ status: "paid", razorpay_payment_id: paymentId, paid_at: new Date().toISOString() }).eq("id", order.id).in("status", ["payment_pending", "paid"]).select("*").maybeSingle();
       if (updateError) throw updateError;
       const current = updated || order;
+      if (current.service_slug === "vehicle-rc-pdf" && Number(current.customer_price) === 1) await admin.rpc("close_public_rc_test_promo");
       const result = await fulfill(admin, current);
       return reply(request, { verified: true, orderId, ...result });
     }
@@ -655,6 +667,7 @@ Deno.serve(async (request: Request) => {
       if (!order) return reply(request, { error: "Order not found." }, 404);
       if (order.status === "succeeded") return reply(request, { status: "succeeded", duplicate: true });
       if (order.status !== "paid") return reply(request, { status: order.status, duplicate: true });
+      if (order.service_slug === "vehicle-rc-pdf" && Number(order.customer_price) === 1) await admin.rpc("close_public_rc_test_promo");
       return reply(request, await fulfill(admin, order));
     }
 
