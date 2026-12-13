@@ -3,7 +3,9 @@ import { serviceClient, verifyOwner } from "../_shared/auth.ts";
 const allowedOrigins = ["https://babacybercafe.in", "https://www.babacybercafe.in"];
 function cors(request: Request): HeadersInit {
   const origin = request.headers.get("origin") ?? "";
-  return { "Access-Control-Allow-Origin": allowedOrigins.includes(origin) ? origin : "https://babacybercafe.in", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
+  let allowed = allowedOrigins.includes(origin);
+  try { const parsed = new URL(origin); allowed = allowed || (parsed.protocol === "https:" && (parsed.hostname === "babacybercafe.pages.dev" || parsed.hostname.endsWith(".babacybercafe.pages.dev"))); } catch { /* Ignore malformed origins. */ }
+  return { "Access-Control-Allow-Origin": allowed ? origin : "https://babacybercafe.in", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "86400", "Vary": "Origin" };
 }
 function reply(request: Request, body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { ...cors(request), "Content-Type": "application/json; charset=utf-8" } }); }
 
