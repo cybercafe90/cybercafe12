@@ -1,0 +1,45 @@
+name: Instant API quality checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/pages/InstantApiCustomerPortal.tsx"
+      - "supabase/functions/instant-api-gateway/**"
+      - "supabase/functions/_shared/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/instant-api-quality.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instant-api-quality-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build customer portal
+        run: npm run build
+
+      - name: Run Edge Function shared tests
+        run: npm run test:edge
+
+      - name: Type-check Edge Functions
+        run: npm run check:edge
