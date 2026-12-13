@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, BadgeCheck, CarFront, CheckCircle2, CircleHelp, CreditCard, FileCheck2, IdCard, LoaderCircle, MessageCircle, Search, ShieldCheck, Vote, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { callFunction } from "../lib/supabase";
@@ -82,6 +82,37 @@ export default function InstantApiCustomerPortal() {
   const [result, setResult] = useState<unknown>(null);
   const [pdfObjectUrl, setPdfObjectUrl] = useState("");
   const [error, setError] = useState("");
+  const pdfObjectUrlRef = useRef("");
+
+  function showResult(value: unknown) {
+    setResult(value);
+    if (pdfObjectUrlRef.current) {
+      URL.revokeObjectURL(pdfObjectUrlRef.current);
+      pdfObjectUrlRef.current = "";
+    }
+    setPdfObjectUrl("");
+    const record = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+    const nested = record?.data && typeof record.data === "object" ? record.data as Record<string, unknown> : null;
+    const encodedValue = [record?.pdf_base64, record?.pdf, nested?.pdf_base64, nested?.pdf]
+      .find(item => typeof item === "string" && item.length > 100);
+    if (typeof encodedValue !== "string") return;
+    try {
+      const encoded = encodedValue.replace(/^data:application\/pdf;base64,/i, "");
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") return;
+      const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
+      pdfObjectUrlRef.current = url;
+      setPdfObjectUrl(url);
+    } catch {
+      setPdfObjectUrl("");
+    }
+  }
+
+  useEffect(() => () => {
+    if (pdfObjectUrlRef.current) URL.revokeObjectURL(pdfObjectUrlRef.current);
+  }, []);
 
   useEffect(() => {
     if (activeOrder) {
@@ -137,7 +168,7 @@ export default function InstantApiCustomerPortal() {
             orderId: activeOrder.orderId,
             retrievalToken: activeOrder.retrievalToken,
           });
-          setResult(completed.result ?? null);
+          showResult(completed.result ?? null);
           setNotice("Your service result is ready.");
           return;
         }
@@ -167,27 +198,6 @@ export default function InstantApiCustomerPortal() {
   const nestedResult = resultObject?.data && typeof resultObject.data === "object" ? resultObject.data as Record<string, unknown> : null;
   const pdfBase64 = [resultObject?.pdf_base64, resultObject?.pdf, nestedResult?.pdf_base64, nestedResult?.pdf].find(value => typeof value === "string" && value.length > 100) as string | undefined;
   const pdfUrl = [resultObject?.customer_document_url, resultObject?.pdf_url, nestedResult?.customer_document_url, nestedResult?.pdf_url].find(value => typeof value === "string" && value.startsWith("https://")) as string | undefined;
-  useEffect(() => {
-    if (!pdfBase64) {
-      setPdfObjectUrl("");
-      return;
-    }
-    let objectUrl = "";
-    try {
-      const encoded = pdfBase64.replace(/^data:application\/pdf;base64,/i, "");
-      const binary = atob(encoded);
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
-      if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new Error("Invalid PDF signature.");
-      objectUrl = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
-      setPdfObjectUrl(objectUrl);
-    } catch {
-      setPdfObjectUrl("");
-    }
-    return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [pdfBase64]);
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
     return services.filter(item => !term || [item.name, item.description, item.slug].join(" ").toLowerCase().includes(term));
@@ -198,7 +208,7 @@ export default function InstantApiCustomerPortal() {
       setNotice("Please check your existing paid or pending order before starting another checkout. This prevents duplicate payments.");
       return;
     }
-    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
+    setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); showResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
   }
 
   async function checkout(event: React.FormEvent<HTMLFormElement>) {
@@ -245,7 +255,7 @@ export default function InstantApiCustomerPortal() {
             setOrderStatus(verified.status || "processing");
             if (verified.status === "succeeded") {
               const fetched = await callFunction<GatewayResult>("instant-api-gateway", { action: "retrieve_order", orderId: created.orderId, retrievalToken: created.retrievalToken });
-              setResult(fetched.result ?? null);
+              showResult(fetched.result ?? null);
             } else if (verified.status === "failed") {
               setNotice("Your payment was recorded, but the request could not be started. Support must reconcile the refund. Do not pay again.");
             } else if (verified.status === "fulfillment_unknown") {
