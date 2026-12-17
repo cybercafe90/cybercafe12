@@ -96,8 +96,9 @@ export default function HomeInstantServices() {
                 <h3>{service.name}</h3>
                 <p>{service.description}</p>
                 <div className="home-instant-price"><small>Customer price</small><strong>{formatPrice(Number(service.customer_price))}</strong></div>
-                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta">
-                  Apply now <ArrowRight size={15}/>
+                <span className="home-instant-delivery">Get instantly after successful processing</span>
+                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Pay now for ${service.name} and get your result instantly`}>
+                  Pay Now <ArrowRight size={15}/>
                 </Link>
               </article>
             );
