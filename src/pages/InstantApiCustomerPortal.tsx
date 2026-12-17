@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { callFunction } from "../lib/supabase";
 import "./InstantApiCustomerPortal.css";
 
-type Service = { slug: string; name: string; description: string; customer_price: number; is_enabled: boolean; authorization_verified?: boolean; is_featured?: boolean; sort_order?: number };
+type Service = { slug: string; name: string; description: string; customer_price: number | null; is_enabled: boolean; authorization_verified?: boolean; is_featured?: boolean; sort_order?: number };
 type GatewayResult = { services?: Service[]; orderId?: string; retrievalToken?: string; razorpayOrderId?: string; amount?: number; currency?: string; keyId?: string; status?: string; result?: unknown; error?: string };
 declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => { open: () => void }; } }
 
