@@ -31,20 +31,20 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
             placeContent: 'center',
             gap: '16px',
             padding: '32px 20px',
-            background: '#f7f6f1',
-            color: '#171713',
+            background: '#0b1329',
+            color: '#f4fbff',
             fontFamily: 'system-ui, sans-serif',
             textAlign: 'center',
           }}
         >
           <div>
-            <p style={{ margin: '0 0 8px', color: '#92713a', fontSize: '12px', fontWeight: 700, letterSpacing: '0.12em' }}>
+            <p style={{ margin: '0 0 8px', color: '#00f2ff', fontSize: '12px', fontWeight: 700, letterSpacing: '0.12em' }}>
               BABA'S CYBER CAFE
             </p>
             <h1 style={{ margin: '0 0 12px', fontSize: 'clamp(24px, 5vw, 36px)' }}>
               We’re fixing a temporary problem
             </h1>
-            <p style={{ maxWidth: '460px', margin: '0 auto', lineHeight: 1.6, color: '#5c5a52' }}>
+            <p style={{ maxWidth: '460px', margin: '0 auto', lineHeight: 1.6, color: '#b7c6d9' }}>
               The page could not be displayed. Your submitted information has not been changed by this error.
               Please reload the website or try again shortly.
             </p>
@@ -58,8 +58,8 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
               padding: '0 22px',
               border: '0',
               borderRadius: '4px',
-              color: '#fff',
-              background: '#171713',
+              color: '#071321',
+              background: '#00f2ff',
               fontWeight: 600,
               cursor: 'pointer',
             }}
