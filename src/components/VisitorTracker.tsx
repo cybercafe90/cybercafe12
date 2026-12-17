@@ -54,7 +54,7 @@ export default function VisitorTracker() {
     if (BOT_PATTERN.test(navigator.userAgent)) return;
 
     const path = safePath(location.pathname);
-    if (path.startsWith("/admin") || path.startsWith("/customer/dashboard") || path.startsWith("/customer/login")) return;
+    if (path.startsWith("/admin") || path.startsWith("/customer") || path.startsWith("/track") || path.startsWith("/pay") || path.startsWith("/dashboard") || path.startsWith("/insurance/admin") || path.startsWith("/print/admin")) return;
 
     let cancelled = false;
     let heartbeat: number | undefined;
