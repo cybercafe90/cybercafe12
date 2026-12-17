@@ -85,20 +85,20 @@ export default function HomeInstantServices() {
       )}
       {!loading && !unavailable && featured.length > 0 && (
         <div className="home-instant-grid">
-          {featured.map(service => {
+          {featured.map((service, index) => {
             const Icon = iconFor(service.slug);
             return (
               <article className="home-instant-card" key={service.slug}>
                 <div className="home-instant-card-top">
                   <span className="home-instant-icon"><Icon size={21}/></span>
-                  {service.is_featured && <span className="home-instant-popular"><BadgeCheck size={12}/> POPULAR</span>}
+                  {service.is_featured && index < 3 && <span className="home-instant-popular"><BadgeCheck size={12}/> POPULAR</span>}
                 </div>
                 <h3>{service.name}</h3>
-                <p>{service.description}</p>
+                <p>{service.slug === "pan-details" ? "Check the service information and provide the required details to continue." : service.slug === "learner-licence-pdf" ? "Request a Learner Licence document lookup where this service is available." : service.description}</p>
                 <div className="home-instant-price"><small>Customer price</small><strong>{formatPrice(Number(service.customer_price))}</strong></div>
-                <span className="home-instant-delivery">Get instantly after successful processing</span>
-                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Pay now for ${service.name} and get your result instantly`}>
-                  Pay Now <ArrowRight size={15}/>
+                <span className="home-instant-delivery">Digital result after successful processing</span>
+                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Continue to ${service.name}`}>
+                  Continue <ArrowRight size={15}/>
                 </Link>
               </article>
             );
