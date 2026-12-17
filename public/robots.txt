@@ -8,4 +8,4 @@ Disallow: /track
 Disallow: /pay
 Disallow: /insurance/admin
 Disallow: /grievance/admin
-Sitemap: https://babacybercafe.in/sitemap.xml
+Sitemap: https://babacybercafe.in/sitemap.php
