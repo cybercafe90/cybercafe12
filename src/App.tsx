@@ -279,7 +279,6 @@ function Header() {
           <NavLink to="/faq" onClick={close}>FAQ</NavLink>
           <NavLink to="/contact" onClick={close}>Direct Contact</NavLink>
           <Link className="nav-button" to="/apply" onClick={close}>Start an Application <ArrowUpRight size={15}/></Link>
-          <Link className="owner-entry-link" to="/admin/login" onClick={close}><LockKeyhole size={14}/> Owner Login</Link>
         </nav>
       </header>
     </>
@@ -316,7 +315,7 @@ function Footer() {
           <Link to="/track">Track an application</Link>
           <Link to="/pay">Make a payment</Link>
           <Link to="/dashboard">Customer dashboard</Link>
-          <Link to="/admin/login">Admin sign-in</Link>
+          <Link to="/admin/login">Owner Login</Link>
           <Link to="/grievance">Grievance redressal</Link>
         </div>
         <div>
@@ -463,10 +462,10 @@ function HomePage() {
       </section>
 
       <section className="customer-shortcuts" aria-label="Quick customer actions">
-        <a className="customer-shortcut shortcut-whatsapp" href={`https://wa.me/${settings.contact.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Hi, I need help from BABA'S CYBER CAFE.")}`} target="_blank" rel="noreferrer"><MessageCircle/><span>WhatsApp</span><small>واٹس ایپ</small></a>
-        <a className="customer-shortcut shortcut-call" href={`tel:${settings.contact.phone.replace(/[^+\d]/g, "")}`}><PhoneCall/><span>Call us</span><small>کال کریں</small></a>
-        <a className="customer-shortcut shortcut-docs" href="#services"><FileCheck2/><span>Documents Needed</span><small>ضروری کاغذات</small></a>
-        <Link className="customer-shortcut shortcut-track" to="/track"><Search/><span>Track My Application</span><small>درخواست ٹریک کریں</small></Link>
+        <a className="customer-shortcut shortcut-whatsapp" href={`https://wa.me/${settings.contact.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Hi, I need help from BABA'S CYBER CAFE.")}`} target="_blank" rel="noreferrer"><MessageCircle/><span>WhatsApp</span><small className="urdu-font" lang="ur" dir="rtl">واٹس ایپ</small></a>
+        <a className="customer-shortcut shortcut-call" href={`tel:${settings.contact.phone.replace(/[^+\d]/g, "")}`}><PhoneCall/><span>Call us</span><small className="urdu-font" lang="ur" dir="rtl">کال کریں</small></a>
+        <a className="customer-shortcut shortcut-docs" href="#services"><FileCheck2/><span>Documents Needed</span><small className="urdu-font" lang="ur" dir="rtl">ضروری کاغذات</small></a>
+        <Link className="customer-shortcut shortcut-track" to="/track"><Search/><span>Track My Application</span><small className="urdu-font" lang="ur" dir="rtl">درخواست ٹریک کریں</small></Link>
       </section>
       <HomeInstantServices />
 
@@ -900,7 +899,8 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
         <label className="search-box">
           <Search size={18} />
           <input
-            value={search}
+            type="search"
+            value={search>
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -920,8 +920,8 @@ function ServicesPage({ fixedCategory }: { fixedCategory?: string }) {
             }}
             disabled={Boolean(fixedCategory)}
           >
-            <option value="all">All categories</option>
-            {categoryList.map((item) => (
+            <option value="all">All</option>
+            {categoryList.filter((item) => item.slug !== "all").map((item) => (
               <option value={item.slug} key={item.slug}>
                 {item.name}
               </option>
@@ -3885,10 +3885,12 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             </p>
             <h2>Storage and access</h2>
             <p>
-              Once the secure backend is configured, application data is stored
-              in Supabase with access controls. Documents are stored in private
-              storage and shared only when approved. System availability depends
-              on the configured service providers.
+              Application records are stored in our secured Supabase database with
+              role-based access controls. Uploaded documents are kept in private
+              storage and access is restricted to authorised personnel and the
+              customer workflow. We apply access controls and security safeguards
+              to protect information, subject to service availability and the
+              privacy practices of our technology providers.
             </p>
             <h2>Your choices</h2>
             <p>
@@ -3922,8 +3924,9 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             <p>
               The responsible authority controls application rules, required
               documents, fees, processing times and decisions. Confirm current
-              requirements directly with that authority. No prices are published
-              on this website.
+              requirements directly with that authority. Custom assistance services
+              are quoted after review. Instant digital services and print orders
+              display their applicable charges before checkout.
             </p>
             <h2>Customer responsibilities</h2>
             <p>
@@ -3935,8 +3938,9 @@ function LegalPage({ privacy = false }: { privacy?: boolean }) {
             <h2>Availability and communication</h2>
             <p>
               Online services depend on configured third-party systems and may
-              be unavailable. A confirmation email is sent only when the email
-              integration is configured and reports success. WhatsApp is an
+              be unavailable. Where an email address is provided, service-related confirmations and
+              updates may be sent by email. Delivery depends on the recipient's
+              email provider and network availability. WhatsApp is an
               optional communication channel.
             </p>
             <h2>Contact</h2>
