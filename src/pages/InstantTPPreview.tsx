@@ -197,14 +197,14 @@ export default function InstantTPPreview({ adminOnly = false }: { adminOnly?: bo
       {!adminOnly ? (
         <div className="tp-customer-layout">
           <section className="tp-panel">
-            <div className="tp-section-head"><div><span className="tp-eyebrow">NEW CUSTOMER APPLICATION</span><h2>Start your insurance request</h2></div><span className="tp-chip tp-chip-blue">No online gateway</span></div>
+            <div className="tp-section-head"><div><span className="tp-eyebrow">NEW CUSTOMER APPLICATION</span><h2>Start your insurance request</h2></div><span className="tp-chip tp-chip-blue">Manual UPI Verification</span></div>
             {created && <div className="tp-created-ref"><CheckCircle2/><span><b>Application received</b><strong>{created.trackingId}</strong><small>Save this tracking ID. Use it with your registered mobile number below.</small></span></div>}
             <form className="tp-utr-form" onSubmit={createApplication}>
-              <label>Full name<input required minLength={2} maxLength={120} value={form.customerName} onChange={e=>setForm({...form,customerName:e.target.value})}/></label>
-              <label>Mobile number<input required type="tel" minLength={10} maxLength={18} value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})} placeholder="+91…"/></label>
+              <label>Full name <i aria-hidden="true">*</i><input required minLength={2} maxLength={120} value={form.customerName} onChange={e=>setForm({...form,customerName:e.target.value})}/></label>
+              <label>Mobile number <i aria-hidden="true">*</i><input required type="tel" minLength={10} maxLength={18} value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})} placeholder="+91…"/></label>
               <label>Email address (optional)<input type="email" maxLength={254} value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label>
-              <label>Vehicle registration number<input required minLength={4} maxLength={20} value={form.vehicleRegistration} onChange={e=>setForm({...form,vehicleRegistration:e.target.value.toUpperCase()})} placeholder="JK01AB1234"/></label>
-              <label>Vehicle make and model<input required minLength={2} maxLength={120} value={form.vehicleMakeModel} onChange={e=>setForm({...form,vehicleMakeModel:e.target.value})} placeholder="Maruti Swift"/></label>
+              <label>Vehicle registration number <i aria-hidden="true">*</i><input required minLength={4} maxLength={20} value={form.vehicleRegistration} onChange={e=>setForm({...form,vehicleRegistration:e.target.value.toUpperCase()})} placeholder="JK01AB1234"/></label>
+              <label>Vehicle make and model <i aria-hidden="true">*</i><input required minLength={2} maxLength={120} value={form.vehicleMakeModel} onChange={e=>setForm({...form,vehicleMakeModel:e.target.value})} placeholder="Maruti Swift"/></label>
               <label>Vehicle category<select value={form.vehicleType} onChange={e=>setForm({...form,vehicleType:e.target.value})}><option value="private_car">Private car</option><option value="two_wheeler">Two-wheeler</option><option value="commercial_vehicle">Commercial vehicle</option></select></label>
               <button className="tp-primary" disabled={busy}><ArrowRight size={17}/>{busy ? "Submitting…" : "Create application"}</button>
               <p className="tp-micro-note">Do not enter Aadhaar, OTP, UPI PIN or banking passwords here. Your request is stored securely.</p>
@@ -212,8 +212,8 @@ export default function InstantTPPreview({ adminOnly = false }: { adminOnly?: bo
             <div className="tp-divider"/>
             <div className="tp-section-head"><div><span className="tp-eyebrow">EXISTING APPLICATION</span><h2>Track your request</h2></div><RefreshCw size={18}/></div>
             <form className="tp-utr-form" onSubmit={e=>{e.preventDefault();void customerLookup();}}>
-              <label>Tracking ID<input required value={trackingId} onChange={e=>setTrackingId(e.target.value.toUpperCase())} placeholder="BABA-XXXXXXXXXX"/></label>
-              <label>Registered mobile number<input required value={mobile} onChange={e=>setMobile(e.target.value)} placeholder="+91…"/></label>
+              <label>Tracking ID <i aria-hidden="true">*</i><input required value={trackingId} onChange={e=>setTrackingId(e.target.value.toUpperCase())} placeholder="BABA-XXXXXXXXXX"/></label>
+              <label>Registered mobile number <i aria-hidden="true">*</i><input required value={mobile} onChange={e=>setMobile(e.target.value)} placeholder="+91…"/></label>
               <button className="tp-secondary" disabled={busy}>{busy ? "Checking…" : "Find my application"}</button>
             </form>
           </section>
@@ -228,7 +228,7 @@ export default function InstantTPPreview({ adminOnly = false }: { adminOnly?: bo
                 <div className="tp-upi-live-top"><WalletCards size={22}/><span><b>Pay BABA'S CYBER CAFE</b><small>Manual UPI · Verify amount before paying</small></span></div>
                 <div className="tp-upi-id-row"><div><small>BUSINESS UPI ID</small><b>{UPI_ID}</b></div><button type="button" onClick={()=>{void navigator.clipboard?.writeText(UPI_ID);setCopied(true);window.setTimeout(()=>setCopied(false),1800);}}><Copy size={15}/>{copied?"Copied":"Copy"}</button></div>
                 <a className="tp-upi-open-app" href={UPI_LINK+"&am="+encodeURIComponent(String(application.quotedAmount))}><WalletCards size={16}/> Pay {money(Number(application.quotedAmount))} in UPI app <ArrowRight size={15}/></a>
-                <form className="tp-utr-form" onSubmit={submitUtr}><label>12-digit UTR / transaction reference<input required inputMode="numeric" minLength={12} maxLength={12} pattern="[0-9]{12}" value={utr} onChange={e=>setUtr(e.target.value.replace(/\D/g,"").slice(0,12))} placeholder="Enter UTR after payment"/></label><button className="tp-primary" disabled={busy || utr.length!==12}><CheckCircle2 size={17}/>Submit UTR</button><p className="tp-micro-note">Submitting UTR does not mark payment as Paid. Our owner verifies the actual bank credit manually.</p></form>
+                <form className="tp-utr-form" onSubmit={submitUtr}><label>12-digit UTR / transaction reference <i aria-hidden="true">*</i><input required inputMode="numeric" minLength={12} maxLength={12} pattern="[0-9]{12}" value={utr} onChange={e=>setUtr(e.target.value.replace(/\D/g,"").slice(0,12))} placeholder="Enter UTR after payment"/></label><button className="tp-primary" disabled={busy || utr.length!==12}><CheckCircle2 size={17}/>Submit UTR</button><p className="tp-micro-note">Submitting UTR does not mark payment as Paid. Our owner verifies the actual bank credit manually.</p></form>
               </div>}
               <div className="tp-status-list">
                 <div className="tp-status-step done"><span><CheckCircle2 size={16}/></span><div><b>Application received</b><small>{application.trackingId}</small></div><strong>Done</strong></div>

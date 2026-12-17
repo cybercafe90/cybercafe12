@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { Activity, ArrowUpRight, ChevronDown, Clock3, MessageCircle, ShieldCheck, Star } from "lucide-react";
+import { ArrowUpRight, ChevronDown, MessageCircle, Star } from "lucide-react";
 
 type Props = { reviewUrl: string };
 
@@ -13,20 +12,6 @@ const faqs = [
 ];
 
 export default function FreeEnhancements({ reviewUrl }: Props) {
-  const [timing, setTiming] = useState<{ load: number | null; dom: number | null }>({ load: null, dom: null });
-  useEffect(() => {
-    const read = () => {
-      const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-      if (!nav) return;
-      setTiming({
-        load: nav.loadEventEnd > 0 ? Math.round(nav.loadEventEnd) : null,
-        dom: nav.domContentLoadedEventEnd > 0 ? Math.round(nav.domContentLoadedEventEnd) : null,
-      });
-    };
-    read();
-    const id = window.requestAnimationFrame(read);
-    return () => window.cancelAnimationFrame(id);
-  }, []);
 
   return (
     <section className="free-enhancements" aria-label="Customer help and website information">
@@ -50,14 +35,6 @@ export default function FreeEnhancements({ reviewUrl }: Props) {
           <h3>Visited our service desk?</h3>
           <p>Share an honest review on our Google Business Profile. Your feedback helps local customers make informed choices.</p>
           <a className="cyber-button cyber-button-primary" href={reviewUrl} target="_blank" rel="noreferrer">View Google profile <ArrowUpRight size={15}/></a>
-          <div className="free-trust-divider" />
-          <div className="free-performance-title"><Activity size={17}/><b>Page load diagnostics</b></div>
-          <p className="free-performance-copy">A lightweight, local browser timing snapshot. Results vary by device and network; this is not a laboratory speed score.</p>
-          <div className="free-performance-metrics">
-            <span><Clock3 size={14}/> DOM ready <b>{timing.dom === null ? "Measuring…" : `${timing.dom} ms`}</b></span>
-            <span><Activity size={14}/> Page load <b>{timing.load === null ? "Measuring…" : `${timing.load} ms`}</b></span>
-          </div>
-          <small className="free-performance-note"><ShieldCheck size={13}/> Measured in your browser. No tracking service added.</small>
         </aside>
       </div>
       <div className="free-announcement-note"><MessageCircle size={16}/><span>For service updates and announcements, contact our team directly or check the latest notice on the homepage.</span></div>

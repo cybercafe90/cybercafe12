@@ -566,9 +566,24 @@ Deno.serve(async (request: Request) => {
 
     if (action === "catalog") {
       await admin.rpc("expire_public_rc_test_promo");
-      const { data, error } = await admin.from("instant_api_services").select("slug,name,description,customer_price,is_featured,sort_order,is_enabled,authorization_verified").eq("is_enabled", true).eq("authorization_verified", true).eq("is_archived", false).order("sort_order");
+      const { data, error } = await admin.from("instant_api_services").select("slug,name,description,customer_price,is_featured,sort_order,is_enabled,authorization_verified").eq("is_archived", false).order("sort_order");
       if (error) throw error;
-      return reply(request, { services: data ?? [] });
+      const services = (data ?? []).map((service) => {
+        const available = service.is_enabled === true && service.authorization_verified === true;
+        const description = !available
+          ? "This service is being prepared and is not yet available for customer checkout."
+          : service.slug === "pan-details"
+            ? "Check the service information and provide the required details to continue."
+            : service.slug === "learner-licence-pdf"
+              ? "Request a Learner Licence document lookup when this service is available."
+              : service.description;
+        return {
+          ...service,
+          description,
+          customer_price: available ? service.customer_price : null,
+        };
+      });
+      return reply(request, { services });
     }
 
     if (action === "create_order") {

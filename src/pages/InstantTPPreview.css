@@ -90,3 +90,9 @@
 
 .tp-footer-owner-link{display:inline-flex;align-items:center;gap:5px;color:#ff86bd;text-decoration:none;font-weight:700;transition:color .2s}
 .tp-footer-owner-link:hover{color:#78baff;text-decoration:underline}
+
+
+/* Keep the trust seal fully visible on narrow screens. */
+.tp-hero-seal{flex:0 0 auto;min-width:82px;min-height:82px;overflow:visible;box-sizing:border-box}
+.tp-utr-form label>i{color:#ff9bca;font-style:normal;font-weight:800}
+@media(max-width:560px){.tp-hero{grid-template-columns:minmax(0,1fr) auto;gap:10px}.tp-hero-seal{width:76px;height:76px;min-width:76px;min-height:76px}.tp-hero-seal small{display:none}}
