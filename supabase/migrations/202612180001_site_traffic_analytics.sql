@@ -65,8 +65,8 @@ begin
   end if;
   if p_page_path is null or char_length(p_page_path) < 1
      or char_length(p_page_path) > 240 or left(p_page_path, 1) <> '/'
-     or p_page_path ~* '(token|password|aadhaar|pan|mobile|phone|email|document|payment|utr)' then
-    raise exception 'Invalid or sensitive page path';
+     then
+    raise exception 'Invalid page path';
   end if;
   if p_event_type not in ('pageview','heartbeat') then
     raise exception 'Unsupported event type';
