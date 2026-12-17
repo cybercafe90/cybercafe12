@@ -3986,6 +3986,9 @@ function FloatingWhatsApp() {
 
 function RoutedApp() {
   const location = useLocation();
+  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin"].some(
+    (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`),
+  );
   useEffect(() => {
     const path = location.pathname;
     const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin"].some(
@@ -4097,8 +4100,8 @@ function RoutedApp() {
     <div className="payment-standalone"><Suspense fallback={<main className="payment-page"><div className="payment-shell">Loading secure payment portal…</div></main>}><Routes><Route path="/payment-portal" element={<PaymentPortal />} /></Routes></Suspense><FloatingWhatsApp /></div>
   );
   return (
-    <div className="site-shell">
-      <Header />
+    <div className={isAdminArea ? "site-shell admin-shell" : "site-shell"}>
+      {!isAdminArea && <Header />}
       <Suspense fallback={<main className="content-page" role="status">Loading page…</main>}>
       <Routes>
         <Route path="/" element={<HomePage />} />
@@ -4139,10 +4142,10 @@ function RoutedApp() {
         <Route path="*" element={<NotFound />} />
       </Routes>
       </Suspense>
-      <Footer />
-      <MobileQuickBar />
-      <FloatingWhatsApp />
-      <Suspense fallback={null}><CustomerChatAssistant /></Suspense>
+      {!isAdminArea && <Footer />}
+      {!isAdminArea && <MobileQuickBar />}
+      {!isAdminArea && <FloatingWhatsApp />}
+      {!isAdminArea && <Suspense fallback={null}><CustomerChatAssistant /></Suspense>}
     </div>
   );
 }

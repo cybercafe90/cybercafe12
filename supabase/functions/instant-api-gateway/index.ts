@@ -422,6 +422,62 @@ Deno.serve(async (request: Request) => {
       return reply(request, { success: true, service: updated });
     }
 
+    if (action === "admin_update_service_config") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
+      if (!/^[a-z0-9-]{2,64}$/.test(slug)) return reply(request, { error: "A valid service is required." }, 400);
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const description = typeof body.description === "string" ? body.description.trim() : "";
+      const providerName = typeof body.providerName === "string" && body.providerName.trim() ? body.providerName.trim() : null;
+      const endpoint = typeof body.endpointUrl === "string" && body.endpointUrl.trim() ? body.endpointUrl.trim() : null;
+      const method = body.httpMethod;
+      const customerPrice = Number(body.customerPrice);
+      const providerCost = body.providerCost === null || body.providerCost === "" ? null : Number(body.providerCost);
+      const featured = body.featured === true;
+      if (!name || name.length > 100 || description.length > 500 || (providerName && providerName.length > 100) ||
+          (endpoint && endpoint.length > 2048) || !["GET", "POST"].includes(method) ||
+          !Number.isFinite(customerPrice) || customerPrice < 1 ||
+          (providerCost !== null && (!Number.isFinite(providerCost) || providerCost < 0))) {
+        return reply(request, { error: "Service settings are invalid. Check the name, description, endpoint, method and prices." }, 400);
+      }
+      if (endpoint) {
+        try {
+          const parsed = new URL(endpoint);
+          if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
+              ["localhost", "127.0.0.1", "::1"].includes(parsed.hostname) || parsed.hostname.endsWith(".local")) {
+            return reply(request, { error: "Endpoint must use HTTPS and cannot contain credentials or a local hostname." }, 400);
+          }
+        } catch {
+          return reply(request, { error: "Enter a valid HTTPS provider endpoint." }, 400);
+        }
+      }
+      const { data: current, error: currentError } = await admin.from("instant_api_services")
+        .select("slug,endpoint_url,http_method,is_enabled,is_archived")
+        .eq("slug", slug).maybeSingle();
+      if (currentError) throw currentError;
+      if (!current || current.is_archived === true) return reply(request, { error: "Service not found." }, 404);
+      const providerContractChanged = current.endpoint_url !== endpoint || current.http_method !== method;
+      const { data: updated, error: updateError } = await admin.from("instant_api_services").update({
+        name, description, provider_name: providerName, endpoint_url: endpoint, http_method: method,
+        provider_cost: providerCost, customer_price: customerPrice, is_featured: featured,
+        ...(providerContractChanged ? { is_enabled: false } : {}),
+      }).eq("slug", slug).select("slug,is_enabled").single();
+      if (updateError) throw updateError;
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id,
+        action: providerContractChanged && current.is_enabled ? "instant_api_service_config_changed_disabled" : "instant_api_service_config_updated",
+        entity_type: "instant_api_services",
+        entity_id: slug,
+        metadata: { endpoint_or_method_changed: providerContractChanged, enabled_after_update: updated.is_enabled },
+      });
+      return reply(request, { success: true, service: updated, disabledForReverification: providerContractChanged && current.is_enabled });
+    }
+
     if (action === "admin_diagnostics") {
       let actor;
       try { actor = await verifyOwner(request, admin); }
