@@ -29,3 +29,5 @@
 @media(prefers-reduced-motion:reduce){.home-instant-card{transition:none}.home-instant-spin{animation:none}}
 
 .home-instant-delivery{display:block;margin-top:7px;color:#83e5c8;font-size:10px;font-weight:650;text-align:center}
+
+.home-instant-disabled{color:#aab8ce;background:rgba(255,255,255,.07);border:1px solid rgba(170,184,206,.24);cursor:not-allowed}
