@@ -111,18 +111,14 @@ export default function InstantApiAdminPortal() {
     setError("");
     setNotice("");
     try {
-      const { data, error: updateError } = await supabase
-        .from("instant_api_services")
-        .update({ is_enabled: nextEnabled })
-        .eq("slug", item.slug)
-        .select("slug,is_enabled")
-        .maybeSingle();
-      if (updateError) throw updateError;
-      if (!data || data.is_enabled !== nextEnabled) {
-        throw new Error("No service setting was changed. Confirm owner database permissions and refresh.");
+      const { data, error: invokeError } = await supabase.functions.invoke("instant-api-gateway", {
+        body: { action: "admin_set_service_enabled", serviceSlug: item.slug, enabled: nextEnabled },
+      });
+      if (invokeError) throw new Error(invokeError.message || "Service availability update was rejected.");
+      if (!data || data.success !== true || data.service?.is_enabled !== nextEnabled) {
+        throw new Error(String(data?.error || "The server did not confirm the service availability change."));
       }
-      setItems(current => current.map(row => row.slug === item.slug ? { ...row, is_enabled: nextEnabled } : row));
-      setDraft(current => current?.slug === item.slug ? { ...current, is_enabled: nextEnabled } : current);
+      await load();
       setNotice(item.name + (nextEnabled ? " is now enabled for customers." : " has been disabled for customers."));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not change this service availability.");
@@ -161,14 +157,28 @@ export default function InstantApiAdminPortal() {
         http_method: draft.http_method,
         provider_cost: draft.provider_cost === null ? null : Number(draft.provider_cost),
         customer_price: Number(draft.customer_price),
-        is_enabled: draft.is_enabled,
         is_featured: draft.is_featured,
-        authorization_verified: draft.authorization_verified,
       };
-      const { error: updateError } = await supabase.from("instant_api_services").update(payload).eq("slug", draft.slug);
-      if (updateError) throw updateError;
+      const { data, error: invokeError } = await supabase.functions.invoke("instant-api-gateway", {
+        body: {
+          action: "admin_update_service_config",
+          serviceSlug: draft.slug,
+          name: payload.name,
+          description: payload.description,
+          providerName: payload.provider_name,
+          endpointUrl: payload.endpoint_url,
+          httpMethod: payload.http_method,
+          providerCost: payload.provider_cost,
+          customerPrice: payload.customer_price,
+          featured: payload.is_featured,
+        },
+      });
+      if (invokeError) throw new Error(invokeError.message || "Service settings update was rejected.");
+      if (!data || data.success !== true) throw new Error(String(data?.error || "The server did not confirm the service settings update."));
       await load();
-      setNotice("Settings saved. Provider credentials remain outside the database.");
+      setNotice(data.disabledForReverification
+        ? "Settings saved. The service was automatically disabled because its provider endpoint or method changed; verify it before enabling again."
+        : "Settings saved securely. Provider credentials remain outside the database.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Settings could not be saved.");
     } finally {
