@@ -317,7 +317,7 @@ export default function CustomerChatAssistant() {
               <span><i/> SERVICE ASSISTANT · SRINAGAR</span>
             </div>
             <div className="customer-chat-tools">
-              <button type="button" onClick={() => setRomanUrdu((value) => !value)} aria-label="Switch language" title="Switch English / Roman Urdu"><Globe2 size={15}/><span>{romanUrdu ? "اردو / EN" : "EN / اردو"}</span></button>
+              <button type="button" onClick={() => setRomanUrdu((value) => !value)} aria-label="Switch language" title="Switch English / Roman Urdu"><Globe2 size={15}/><span>{romanUrdu ? <><span className="urdu-font" lang="ur" dir="rtl">اردو</span>{" / EN"}</> : <>{"EN / "}<span className="urdu-font" lang="ur" dir="rtl">اردو</span></>}</span></button>
               <button type="button" onClick={resetChat} aria-label="Start a new chat" title="New chat"><RotateCcw size={15}/></button>
               <button className="customer-chat-close" type="button" onClick={() => setOpen(false)} aria-label="Close assistant"><X size={19}/></button>
             </div>
