@@ -8,7 +8,7 @@ type InstantService = {
   slug: string;
   name: string;
   description: string;
-  customer_price: number;
+  customer_price: number | null;
   is_enabled: boolean; authorization_verified?: boolean;
   is_featured?: boolean;
   sort_order?: number;
