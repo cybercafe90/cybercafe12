@@ -172,7 +172,7 @@ begin
           on e.created_at >= d.day and e.created_at < d.day + interval '1 day'
         group by d.day order by d.day
       ) daily_rows
-    )
+    ), '[]'::jsonb)
   ) into v_result;
 
   return v_result;
