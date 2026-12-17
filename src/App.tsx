@@ -75,6 +75,9 @@ import "./cyber-theme.css";
 import "./portal-experience.css";
 import "./performance-mobile.css";
 import "./vip-experience.css";
+import VisitorTracker from "./components/VisitorTracker";
+import AdminTrafficMonitor from "./pages/AdminTrafficMonitor";
+import "./traffic-monitor.css";
 import HomeInstantServices from "./components/HomeInstantServices";
 import SitemapDashboard from "./pages/SitemapDashboard";
 import FreeEnhancements from "./components/FreeEnhancements";
@@ -2693,6 +2696,7 @@ function AdminPage() {
               <Link className="button button-outline" to="/print/admin">Print orders &amp; phone printing <ArrowUpRight size={14} /></Link>
               <Link className="button button-outline" to="/admin/instant-api"><ShieldCheck size={14} /> Instant API services &amp; pricing <ArrowUpRight size={14} /></Link>
               <Link className="button button-outline" to="/feedback">Customer feedback centre <ArrowUpRight size={14} /></Link>
+              <Link className="button button-outline" to="/admin/traffic-monitor"><Activity size={14} /> Website visitors &amp; analytics <ArrowUpRight size={14} /></Link>
             </div>
           )}
         </div>
@@ -4126,6 +4130,7 @@ function RoutedApp() {
         <Route path="/instant-services" element={<InstantApiCustomerPortal />} />
         <Route path="/admin/instant-api" element={<InstantApiAdminPortal />} />
         <Route path="/admin/api-instant-services" element={<InstantApiAdminPortal />} />
+        <Route path="/admin/traffic-monitor" element={<AdminTrafficMonitor />} />
         <Route path="/admin/login" element={<AdminPage />} />
         <Route path="/admin" element={<AdminPage />} />
         <Route path="/grievance" element={<GrievancePage />} />
@@ -4156,6 +4161,7 @@ function CategoryRoute() {
 export default function App() {
   return (
     <BrowserRouter>
+      <VisitorTracker />
       <RoutedApp />
     </BrowserRouter>
   );
