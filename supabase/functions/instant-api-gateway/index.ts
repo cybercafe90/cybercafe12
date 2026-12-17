@@ -462,7 +462,6 @@ Deno.serve(async (request: Request) => {
       if (currentError) throw currentError;
       if (!current || current.is_archived === true) return reply(request, { error: "Service not found." }, 404);
       const providerContractChanged = current.endpoint_url !== endpoint || current.http_method !== method;
-      const nextEnabled = providerContractChanged ? false : current.is_enabled;
       const { data: updated, error: updateError } = await admin.from("instant_api_services").update({
         name, description, provider_name: providerName, endpoint_url: endpoint, http_method: method,
         provider_cost: providerCost, customer_price: customerPrice, is_featured: featured,
