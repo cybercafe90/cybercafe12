@@ -57,7 +57,7 @@ export default function AdminTrafficMonitor() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
   useEffect(() => {
     if (!authorized) return;
     const timer = window.setInterval(() => void load(), 15_000);
