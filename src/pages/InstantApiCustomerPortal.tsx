@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BadgeCheck, CarFront, CheckCircle2, CircleHelp, CreditCard, FileCheck2, IdCard, LoaderCircle, MessageCircle, Search, ShieldCheck, Vote, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { callFunction } from "../lib/supabase";
 import "./InstantApiCustomerPortal.css";
 
@@ -34,6 +34,7 @@ async function loadRazorpay() {
 }
 
 export default function InstantApiCustomerPortal() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [services, setServices] = useState<Service[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -54,6 +55,13 @@ export default function InstantApiCustomerPortal() {
   } | null>(null);
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const requestedSlug = searchParams.get("service");
+    if (!requestedSlug || loading || selected) return;
+    const requestedService = services.find(item => item.slug === requestedSlug);
+    if (requestedService) openService(requestedService);
+  }, [searchParams, loading, selected, services]);
 
   useEffect(() => {
     let active = true;
@@ -140,6 +148,7 @@ export default function InstantApiCustomerPortal() {
   }, [query, services]);
 
   function openService(service: Service) {
+    setSearchParams({}, { replace: true });
     setSelected(service); setInput({}); setConsent(false); setLawfulPurpose(""); setError(""); setResult(null); setOrderStatus(""); setOrderRef(""); setActiveOrder(null);
   }
 
