@@ -39,7 +39,6 @@ export default function HomeInstantServices() {
         if (!active) return;
         const enabled = Array.isArray(response.services)
           ? response.services
-              .filter(service => service.is_enabled === true || service.authorization_verified === false)
               .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || (a.sort_order ?? 999) - (b.sort_order ?? 999))
           : [];
         setServices(enabled);
