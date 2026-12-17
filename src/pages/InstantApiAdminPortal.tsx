@@ -233,7 +233,11 @@ export default function InstantApiAdminPortal() {
                 <label>API key secret name (read-only)<input readOnly value={draft.api_key_secret_name || secretName(draft.slug)}/></label>
               </div>
               <div className="ia-secret"><KeyRound size={17}/><div><b>API key is not stored here</b><p>Add <code>{draft.api_key_secret_name || secretName(draft.slug)}</code> under Supabase Edge Function Secrets. Only the server-side function can read it.</p></div><button type="button" className="ia-copy" onClick={() => void navigator.clipboard?.writeText(draft.api_key_secret_name || secretName(draft.slug))}>Copy name</button></div>
-              <div className="ia-checks"><label><input type="checkbox" checked={draft.is_featured} onChange={e => update("is_featured", e.target.checked)}/> Featured service</label><label><input type="checkbox" checked={draft.authorization_verified} onChange={e => update("authorization_verified", e.target.checked)}/> Provider authorization and lawful consent process verified</label><label><input type="checkbox" checked={draft.is_enabled} onChange={e => update("is_enabled", e.target.checked)}/> Enable for customers</label></div>
+              <div className="ia-checks">
+                <label><input type="checkbox" checked={draft.is_featured} onChange={e => update("is_featured", e.target.checked)}/> Featured service</label>
+                <div className="ia-check-status"><b>Provider authorization</b><span>{draft.authorization_verified ? "Marked verified" : "Not verified — activation blocked"}</span></div>
+                <div className="ia-check-status"><b>Customer availability</b><span>{draft.is_enabled ? "Enabled — use the separate service control to disable" : "Disabled — use the separate service control after preflight passes"}</span></div>
+              </div>
               <div className="ia-margin"><div><span>Estimated gross margin</span><b>{draft.provider_cost === null ? "Pending provider cost" : money(Number(draft.customer_price) - Number(draft.provider_cost))}</b></div><small>Before Razorpay fees, taxes, refunds and operating costs.</small></div>
               <button className="ia-button ia-save" onClick={() => void save()} disabled={saving}><Save size={16}/>{saving ? "Saving…" : "Save service settings"}</button>
             </section>}
