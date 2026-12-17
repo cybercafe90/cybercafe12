@@ -56,7 +56,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $track$
 declare
   v_now timestamptz := now();
   v_source text := pg_catalog.lower(coalesce(p_traffic_source, 'direct'));
@@ -119,7 +119,7 @@ begin
 
   return pg_catalog.jsonb_build_object('tracked', true);
 end;
-$$;
+$track$;
 
 revoke all on function public.track_site_visit(uuid,uuid,text,text,text) from public;
 grant execute on function public.track_site_visit(uuid,uuid,text,text,text) to anon, authenticated;
@@ -129,7 +129,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $overview$
 declare
   v_result jsonb;
 begin
@@ -177,14 +177,14 @@ begin
 
   return v_result;
 end;
-$$;
+$overview$;
 
 revoke all on function public.admin_site_traffic_overview() from public, anon;
 grant execute on function public.admin_site_traffic_overview() to authenticated;
 
 -- Enforce a 90-day retention window. Supabase supports pg_cron as an extension.
 create extension if not exists pg_cron with schema pg_catalog;
-do $$
+do $retention$
 declare
   v_job_id bigint;
 begin
@@ -198,4 +198,4 @@ begin
     $job$delete from public.site_traffic_events where created_at < now() - interval '90 days'; delete from public.site_active_sessions where last_seen_at < now() - interval '2 hours';$job$
   );
 end;
-$$;
+$retention$;
