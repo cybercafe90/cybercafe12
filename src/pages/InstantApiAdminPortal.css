@@ -124,3 +124,8 @@
 .ia-service-toggle.is-enabled{border-color:#f1c5c9;background:#fff1f2;color:#a11b36}
 .ia-service-toggle:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:420px){.ia-service-row{grid-template-columns:minmax(0,1fr) auto}.ia-service-toggle{margin:6px;padding:8px 7px;font-size:9px}.ia-service-row .ia-service{padding:12px 10px}}
+
+/* Read-only safety status in the service editor. */
+.ia-check-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;color:#34465f;font-size:11px}
+.ia-check-status b{color:#17243b}
+.ia-check-status span{color:#52647b}
