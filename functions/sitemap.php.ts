@@ -1,27 +1,6 @@
-const SITE_ORIGIN = "https://babacybercafe.in";
+import { PUBLIC_PAGE_PATHS } from "../shared/publicPages";
 
-const PUBLIC_PATHS = [
-  "/",
-  "/about",
-  "/services",
-  "/services/insurance",
-  "/services/revenue",
-  "/services/smc",
-  "/services/labour",
-  "/services/handloom",
-  "/services/rto",
-  "/services/central",
-  "/instant-services",
-  "/insurance",
-  "/print",
-  "/challan",
-  "/faq",
-  "/contact",
-  "/grievance",
-  "/feedback",
-  "/privacy",
-  "/terms",
-] as const;
+const SITE_ORIGIN = "https://babacybercafe.in";
 
 function escapeXml(value: string): string {
   return value
@@ -47,8 +26,8 @@ export async function onRequest(context: { request: Request }): Promise<Response
     });
   }
 
-  const entries = PUBLIC_PATHS.map((path) => {
-    const location = escapeXml(`${SITE_ORIGIN}${path}`);
+  const entries = PUBLIC_PAGE_PATHS.map((path) => {
+    const location = escapeXml(new URL(path, SITE_ORIGIN).toString());
     return `  <url><loc>${location}</loc></url>`;
   });
 
