@@ -76,6 +76,7 @@ import "./portal-experience.css";
 import "./performance-mobile.css";
 import "./vip-experience.css";
 import HomeInstantServices from "./components/HomeInstantServices";
+import SitemapDashboard from "./pages/SitemapDashboard";
 import FreeEnhancements from "./components/FreeEnhancements";
 import { VipAboutExperience, VipFaqPage, VipHomeExperience } from "./components/VipExperience";
 
@@ -3995,6 +3996,7 @@ function RoutedApp() {
       "/about": "About Us | BABA'S CYBER CAFE",
       "/faq": "FAQs & Customer Help | BABA'S CYBER CAFE",
       "/services": "Service Directory | BABA'S CYBER CAFE",
+      "/sitemap": "Website Sitemap & Directory | BABA'S CYBER CAFE",
       "/instant-services": "Instant Digital Services | BABA'S CYBER CAFE",
       "/apply": "New Enquiry | BABA'S CYBER CAFE",
       "/track": "Track Application | BABA'S CYBER CAFE",
@@ -4018,6 +4020,7 @@ function RoutedApp() {
       "/about": "Learn about BABA'S CYBER CAFE, an independent digital service assistance centre serving customers in Srinagar, Jammu & Kashmir.",
       "/faq": "Find answers about service assistance, documents, application tracking, payments, printing and customer support at BABA'S CYBER CAFE.",
       "/services": "Browse 55 digital and public-service assistance listings across Revenue, SMC, RTO, Labour, Handloom, Central services and more.",
+      "/sitemap": "Explore the public website directory, department pages and instant digital services from BABA'S CYBER CAFE.",
       "/instant-services": "Explore online instant digital services, review the service details and charges, and follow the secure order and delivery steps.",
       "/apply": "Send BABA'S CYBER CAFE a service enquiry. Share your contact details and the assistance you need to receive guidance on next steps.",
       "/track": "Securely check your BABA'S CYBER CAFE application progress using your tracking reference and registered mobile number.",
@@ -4098,6 +4101,7 @@ function RoutedApp() {
         <Route path="/about" element={<AboutPage />} />
         <Route path="/faq" element={<VipFaqPage />} />
         <Route path="/services" element={<ServicesPage />} />
+        <Route path="/sitemap" element={<SitemapDashboard />} />
         <Route path="/services/:category" element={<CategoryRoute />} />
         <Route path="/insurance" element={<InsurancePortal />} />
         <Route path="/instant-tp-preview" element={<InstantTPPreview />} />
