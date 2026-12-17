@@ -65,10 +65,11 @@ begin
     raise exception 'Visitor and session identifiers are required';
   end if;
   if p_page_path is null or char_length(p_page_path) < 1
-     or char_length(p_page_path) > 240 or left(p_page_path, 1) <> '/' then
+     or char_length(p_page_path) > 240 or left(p_page_path, 1) <> '/'
+     or p_page_path ~ '[?#]' then
     raise exception 'Invalid page path';
   end if;
-  if p_event_type not in ('pageview','heartbeat') then
+  if p_event_type is null or p_event_type not in ('pageview','heartbeat') then
     raise exception 'Unsupported event type';
   end if;
   if v_source not in ('google','whatsapp','instagram','facebook','direct','referral','other') then
