@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Activity, ArrowLeft, Eye, Globe2, RefreshCw, Users, ChartNoAxesColumn } from "lucide-react";
+import { Activity, ArrowLeft, Eye, Globe2, RefreshCw, Users, BarChart3 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 
 type TrafficOverview = {
@@ -93,7 +93,7 @@ export default function AdminTrafficMonitor() {
 
         <section className="traffic-grid">
           <article className="traffic-panel traffic-wide">
-            <div className="traffic-panel-heading"><div><h2>Daily page views</h2><p>Last 14 days · {totalDays.toLocaleString("en-IN")} recorded views</p></div><ChartNoAxesColumn size={20}/></div>
+            <div className="traffic-panel-heading"><div><h2>Daily page views</h2><p>Last 14 days · {totalDays.toLocaleString("en-IN")} recorded views</p></div><BarChart3 size={20}/></div>
             <div className="traffic-chart" role="img" aria-label="Daily page views for the last 14 days">
               {overview.daily.map((day) => <div className="traffic-bar-column" key={day.day} title={`${day.day}: ${day.views} views`}><span className="traffic-bar-value">{day.views || ""}</span><div className="traffic-bar-track"><i style={{ height: `${Math.max(day.views ? 5 : 0, day.views / maxViews * 100)}%` }}/></div><small>{new Date(day.day + "T00:00:00").toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</small></div>)}
             </div>
