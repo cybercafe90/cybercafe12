@@ -60,7 +60,7 @@ export default function InstantApiCustomerPortal() {
     const requestedSlug = searchParams.get("service");
     if (!requestedSlug || loading || selected) return;
     const requestedService = services.find(item => item.slug === requestedSlug);
-    if (requestedService) openService(requestedService);
+    if (requestedService?.is_enabled && requestedService.authorization_verified) openService(requestedService);
   }, [searchParams, loading, selected, services]);
 
   useEffect(() => {
