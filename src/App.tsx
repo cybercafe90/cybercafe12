@@ -2696,6 +2696,7 @@ function AdminPage() {
               <Link className="button button-outline" to="/print/admin">Print orders &amp; phone printing <ArrowUpRight size={14} /></Link>
               <Link className="button button-outline" to="/admin/instant-api"><ShieldCheck size={14} /> Instant API services &amp; pricing <ArrowUpRight size={14} /></Link>
               <Link className="button button-outline" to="/feedback">Customer feedback centre <ArrowUpRight size={14} /></Link>
+              <Link className="button button-outline" to="/admin/traffic-monitor"><Activity size={14} /> Website visitors &amp; analytics <ArrowUpRight size={14} /></Link>
             </div>
           )}
         </div>
