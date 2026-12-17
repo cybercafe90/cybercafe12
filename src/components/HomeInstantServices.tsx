@@ -9,7 +9,7 @@ type InstantService = {
   name: string;
   description: string;
   customer_price: number;
-  is_enabled: boolean;
+  is_enabled: boolean; authorization_verified?: boolean;
   is_featured?: boolean;
   sort_order?: number;
 };
@@ -39,7 +39,7 @@ export default function HomeInstantServices() {
         if (!active) return;
         const enabled = Array.isArray(response.services)
           ? response.services
-              .filter(service => service.is_enabled === true)
+              .filter(service => service.is_enabled === true || service.authorization_verified === false)
               .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || (a.sort_order ?? 999) - (b.sort_order ?? 999))
           : [];
         setServices(enabled);
@@ -95,11 +95,7 @@ export default function HomeInstantServices() {
                 </div>
                 <h3>{service.name}</h3>
                 <p>{service.slug === "pan-details" ? "Check the service information and provide the required details to continue." : service.slug === "learner-licence-pdf" ? "Request a Learner Licence document lookup where this service is available." : service.description}</p>
-                <div className="home-instant-price"><small>Customer price</small><strong>{formatPrice(Number(service.customer_price))}</strong></div>
-                <span className="home-instant-delivery">Digital result after successful processing</span>
-                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Continue to ${service.name}`}>
-                  Continue <ArrowRight size={15}/>
-                </Link>
+                {service.is_enabled && service.authorization_verified ? <><div className="home-instant-price"><small>Customer price</small><strong>{formatPrice(Number(service.customer_price))}</strong></div><span className="home-instant-delivery">Digital result after successful processing</span><Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Continue to ${service.name}`}>Continue <ArrowRight size={15}/></Link></> : <><div className="home-instant-price"><small>Service status</small><strong>Coming Soon</strong></div><span className="home-instant-delivery">Not yet available for checkout</span><span className="home-instant-cta home-instant-disabled" aria-disabled="true">Coming Soon</span></>}
               </article>
             );
           })}
