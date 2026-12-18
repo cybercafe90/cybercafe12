@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "in.babacybercafe.admin"
+    namespace = "com.babacybercafe.admin"
     compileSdk = 35
     defaultConfig {
-        applicationId = "in.babacybercafe.admin"
+        applicationId = "com.babacybercafe.admin"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
