@@ -208,7 +208,7 @@ async function callProvider(service: Service, input: Record<string, string>) {
     const record = result as Record<string, unknown>;
     const providerState = typeof record.status === "string" ? record.status.toLowerCase() : "";
     const confirmedSuccess = record.success === true || record.status === true ||
-      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf") && providerState === "success");
+      ((service.slug === "vehicle-rc-pdf" || service.slug === "driving-licence-hd-pdf" || service.slug === "voter-mobile-link" || service.slug === "aadhaar-to-pan" || service.slug === "pan-details" || service.slug === "learner-licence-pdf" || service.slug === "vahan-to-mobile") && providerState === "success");
     if (!confirmedSuccess) {
       const state = providerState;
       const message = typeof record.message === "string" ? record.message.toLowerCase() : "";
