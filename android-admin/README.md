@@ -13,6 +13,7 @@ Standalone native Android owner companion. It does not alter the website, produc
 ## Build
 Open this directory in Android Studio (JDK 17, Android SDK 35), or run gradle :app:assembleDebug.
 APK output: app/build/outputs/apk/debug/app-debug.apk.
+The GitHub Actions build pins Gradle 8.9 for Android Gradle Plugin compatibility.
 
 On first launch, enter the Supabase project URL and public anon/publishable key from the website's local environment configuration.
 
