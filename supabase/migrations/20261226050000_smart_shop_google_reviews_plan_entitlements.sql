@@ -142,3 +142,129 @@ end;
 $function$;
 revoke all on function public.admin_update_shop_plan_features(text,jsonb) from public, anon;
 grant execute on function public.admin_update_shop_plan_features(text,jsonb) to authenticated;
+
+
+-- Analytics entitlement is enforced in the database, not only hidden in the UI.
+create or replace function public.get_shop_scan_analytics(
+  p_shop_id uuid,
+  p_days integer default 30
+) returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  with owner_shop as (
+    select p.id,
+      case
+        when coalesce((pl.features->>'analytics')::boolean, false)
+          and p.plan_expires_at > pg_catalog.now()
+          and exists (
+            select 1 from public.shop_subscriptions s
+            where s.shop_id = p.id and s.plan_code = p.plan_code
+              and s.status = 'active' and s.starts_at <= pg_catalog.now()
+              and s.ends_at > pg_catalog.now()
+          )
+        then least(365, greatest(1, coalesce((pl.features->>'analytics_days')::integer, 30)))
+        else 0
+      end as allowed_days,
+      case when p.plan_code in ('basic','starter','pro','business')
+        and p.plan_expires_at > pg_catalog.now() then p.plan_code else 'free' end as effective_plan
+    from public.shop_profiles p
+    left join public.shop_plans pl on pl.code = p.plan_code
+    where p.id = p_shop_id and p.owner_id = (select auth.uid())
+  ),
+  settings as (
+    select greatest(1, least(coalesce(p_days,30), s.allowed_days)) as days,
+      (pg_catalog.now() at time zone 'Asia/Kolkata')::date as today,
+      s.allowed_days,
+      s.effective_plan,
+      least(coalesce(p_days,30),s.allowed_days) > 30 as monthly
+    from owner_shop s
+  ),
+  daily as (
+    select case when cfg.monthly then pg_catalog.date_trunc('month',e.visit_day)::date else e.visit_day end as day,
+      count(*)::integer as visits
+    from public.shop_scan_events e
+    join owner_shop s on s.id=e.shop_id
+    cross join settings cfg
+    where cfg.allowed_days>0
+      and e.visit_day >= cfg.today-(cfg.days-1)
+      and e.visit_day <= cfg.today
+    group by 1
+  ),
+  today_visits as (
+    select count(*)::integer as visits
+    from public.shop_scan_events e
+    join owner_shop s on s.id=e.shop_id
+    cross join settings cfg
+    where cfg.allowed_days>0 and e.visit_day=cfg.today
+  ),
+  calendar as (
+    select pg_catalog.generate_series(
+      case when cfg.monthly
+        then pg_catalog.date_trunc('month',cfg.today-((cfg.days-1)*interval '1 day'))::date
+        else cfg.today-(cfg.days-1) end,
+      case when cfg.monthly then pg_catalog.date_trunc('month',cfg.today)::date else cfg.today end,
+      case when cfg.monthly then interval '1 month' else interval '1 day' end
+    )::date as day
+    from settings cfg where cfg.allowed_days>0
+  )
+  select case
+    when not exists(select 1 from owner_shop) then '{}'::jsonb
+    else pg_catalog.jsonb_build_object(
+      'entitled',(select allowed_days>0 from settings),
+      'plan_code',(select effective_plan from settings),
+      'total',coalesce((select sum(d.visits) from daily d),0),
+      'today',coalesce((select visits from today_visits),0),
+      'daily',coalesce((
+        select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+          'date',pg_catalog.to_char(c.day,'YYYY-MM-DD'),
+          'visits',coalesce(d.visits,0)
+        ) order by c.day)
+        from calendar c left join daily d on d.day=c.day
+      ),'[]'::jsonb)
+    )
+  end;
+$function$;
+revoke all on function public.get_shop_scan_analytics(uuid,integer) from public,anon;
+grant execute on function public.get_shop_scan_analytics(uuid,integer) to authenticated;
+
+-- Priority support tickets are available only to plans whose feature flag permits them.
+create or replace function private.enforce_shop_support_entitlement()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  v_allowed boolean;
+begin
+  if private.is_owner() then return new; end if;
+  select (
+    coalesce((pl.features->>'priority_support')::boolean,false)
+    or coalesce((pl.features->>'assisted_setup')::boolean,false)
+  ) and p.plan_expires_at > pg_catalog.now()
+    and exists (
+      select 1 from public.shop_subscriptions s
+      where s.shop_id=p.id and s.plan_code=p.plan_code
+        and s.status='active' and s.starts_at<=pg_catalog.now()
+        and s.ends_at>pg_catalog.now()
+    )
+  into v_allowed
+  from public.shop_profiles p
+  join public.shop_plans pl on pl.code=p.plan_code
+  where p.id=new.shop_id and p.owner_id=(select auth.uid());
+
+  if not coalesce(v_allowed,false) then
+    raise exception 'Priority service requests require an active Pro or Business feature entitlement'
+      using errcode='42501';
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists enforce_shop_support_entitlement on public.shop_service_requests;
+create trigger enforce_shop_support_entitlement
+before insert on public.shop_service_requests
+for each row execute function private.enforce_shop_support_entitlement();
