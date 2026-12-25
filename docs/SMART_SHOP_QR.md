@@ -11,7 +11,8 @@ The current portal is React 19 + Vite + TypeScript + React Router with Supabase 
 ## Confirmed product rules
 
 - One shop per authenticated account, enforced by a unique database index.
-- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.\n- Public display consent is stored in the database with a server-generated acceptance timestamp. Owners can withdraw consent; the public profile RPC then stops returning the shop profile.
+- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
+- Public display consent is stored in the database with a server-generated acceptance timestamp. Owners can withdraw consent; the public profile RPC then stops returning the shop profile.
 - Registration defaults to the Free plan. Paid plan prices and checkout are not activated.
 - Public profile fields are only displayed after the owner accepts the public-display consent in registration. Consent is persisted and can be withdrawn from the dashboard.
 
