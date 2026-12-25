@@ -2,8 +2,6 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
 import { checkRateLimit, serviceClient } from '../_shared/auth.ts'
 import { preflight, response } from '../_shared/http.ts'
 
-const encoder = new TextEncoder()
-
 async function razorpayRequest(path: string, method: string, body?: unknown) {
   const keyId = Deno.env.get('RAZORPAY_KEY_ID')
   const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET')
