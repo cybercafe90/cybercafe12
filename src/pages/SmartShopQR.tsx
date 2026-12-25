@@ -296,7 +296,7 @@ function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string
       : <>
         <div className="smartqr-analytics-totals"><div><small>Estimated visits</small><b>{analytics.total.toLocaleString("en-IN")}</b></div><div><small>Today</small><b>{analytics.today.toLocaleString("en-IN")}</b></div></div>
         <div className="smartqr-chart" role="img" aria-label={`${planCode === "starter" ? "Daily" : "Monthly"} estimated unique IP visits for the ${planCode === "starter" ? "last 30 days" : "last 12 months"}`}>
-          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{planCode === "starter" ? day.date.slice(8) : day.date.slice(5,7)}</small></div>)}
+          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{planCode === "starter" ? day.date.slice(8) : day.date.slice(2,7)}</small></div>)}
         </div>
         <p className="smartqr-privacy-note">Approximate unique IP addresses per day. Raw IP addresses are not stored; shared networks and changing IPs can affect counts.</p>
       </>}
