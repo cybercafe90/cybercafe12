@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowUpRight, BadgeCheck, Camera, Check, Copy, Download,
+  ArrowLeft, ArrowUpRight, Check, Copy, Download,
   ExternalLink, Facebook, Instagram, LoaderCircle, LogIn, LogOut, MapPin,
-  MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload, UserRound,
+  MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import "../smart-qr.css";
@@ -145,14 +145,16 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     setBusy(true); setNotice("");
     const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const path = `${userId}/${crypto.randomUUID()}.${extension}`;
+    let uploadedPath: string | null = null;
     try {
       const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
       if (existing) throw new Error("This account already has a registered shop. Sign in to manage it.");
       const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
       if (uploadError) throw uploadError;
+      uploadedPath = path;
       const { data, error } = await supabase.from("shop_profiles").insert({
-        owner_id: userId, shop_name: form.shop_name.trim(), slug: slugify(form.shop_name) + "-" + userId.slice(0,6),
+        owner_id: userId, shop_name: form.shop_name.trim(), slug: (slugify(form.shop_name) || "shop") + "-" + userId.slice(0,8),
         owner_name: form.owner_name.trim(), phone: form.phone.replace(/[\s()-]/g,""),
         email: form.email.trim() || null, category: form.category, description: form.description.trim(),
         address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
@@ -163,6 +165,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       if (error) throw error;
       onCreated(data as Shop);
     } catch (error) {
+      if (uploadedPath) await supabase.storage.from("shop-logos").remove([uploadedPath]);
       setNotice(error instanceof Error ? error.message : "Shop registration failed. Please try again.");
     } finally { setBusy(false); }
   }
@@ -223,7 +226,7 @@ function QRPreview({ shop }: { shop: Shop }) {
     </article>
     <div className="smartqr-form-card smartqr-link-card"><h3>Your permanent shop link</h3><code>{url}</code><div className="smartqr-resource-actions">
       <button className="smartqr-outline" type="button" onClick={copy}><Copy size={15}/>{copied ? "Copied" : "Copy link"}</button>
-      <a className="smartqr-outline" href={image} download={`${shop.slug}-qr.png`}><Download size={15}/> Download QR PNG</a>
+      <a className="smartqr-outline" href={image} download={`${shop.slug}-qr.png`}><Download size={15}/> Open / save QR PNG</a>
       <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print / Save PDF</button>
     </div></div>
   </section>;
@@ -339,7 +342,7 @@ export function SmartShopQRAdmin() {
   const [query, setQuery] = useState("");
   const [denied, setDenied] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
-  async function load() {
+  const load = useCallback(async () => {
     if (!supabase || !userId) return;
     setBusy(true); setNotice(""); setDenied(false);
     const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
@@ -352,8 +355,8 @@ export function SmartShopQRAdmin() {
     setBusy(false);
     if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
     setRows((data ?? []) as Shop[]);
-  }
-  useEffect(()=>{void load();},[userId]);
+  }, [userId]);
+  useEffect(()=>{void load();},[load]);
   async function setModeration(shop: Shop, patch: Partial<Shop>) {
     if (!supabase) return;
     setBusy(true); setNotice("");
