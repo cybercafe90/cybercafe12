@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, BadgeCheck, Camera, Check, Copy, Download,
@@ -64,7 +64,7 @@ function useShopSession() {
   return { userId, loading };
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
   return <main className="smartqr-shell"><div className="smartqr-header">
     <Link className="smartqr-brand" to="/"><span className="smartqr-brand-mark"><QrCode size={22}/></span>
       <span><b>BABA'S SMART SHOP QR</b><small>YOUR TRUST, OUR SERVICE.</small></span></Link>
@@ -303,7 +303,7 @@ function PublicShop({ slug }: { slug: string }) {
     </div>
     <div>{shop.facebook_url && <a className="smartqr-social-link" href={shop.facebook_url} target="_blank" rel="noreferrer"><Facebook size={15}/> Facebook</a>}
       {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}</div>
-    <small>Digital shop profile · BABA'S SMART SHOP QR</small>
+    {upi && <small>UPI opens your payment app. This QR profile does not verify or confirm a payment.</small>}<small>Digital shop profile · BABA'S SMART SHOP QR</small>
   </article></Shell>;
 }
 
