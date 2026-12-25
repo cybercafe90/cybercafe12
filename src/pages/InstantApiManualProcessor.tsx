@@ -68,7 +68,7 @@ export default function InstantApiManualProcessor() {
       if (invokeError) {
         let message = invokeError.message || "Live execution was rejected.";
         const response = (invokeError as typeof invokeError & { context?: Response }).context;
-        if (response) { try { const body = await response.clone().json(); if (typeof body.error === "string") message = body.error; } catch {} }
+        if (response) { try { const body = await response.clone().json(); if (typeof body.error === "string") message = body.error; } catch { message = invokeError.message || message; } }
         throw new Error(message);
       }
       if (!data) throw new Error("The provider gateway returned no result.");
