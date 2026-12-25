@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Check, Clock3, CreditCard, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
 import { callFunction, supabase } from "../lib/supabase";
 import "./smart-shop-plans.css";
@@ -82,7 +82,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const [serviceExpiry, setServiceExpiry] = useState(serviceExpiresAt ?? null);
   const [lastOrder, setLastOrder] = useState<string | null>(null);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!supabase) return;
     const [{ data: profile }, { data: rows }] = await Promise.all([
       supabase.from("shop_profiles").select("plan_code,plan_expires_at,service_addon_expires_at").eq("id", shopId).maybeSingle(),
@@ -94,9 +94,12 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       setServiceExpiry(profile.service_addon_expires_at);
     }
     if (rows) setPlans(rows as Plan[]);
-  }
+  }, [shopId]);
 
-  useEffect(() => { void refresh(); }, [shopId]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refresh]);
 
   async function waitForWebhook(orderId: string) {
     if (!supabase) return;
@@ -169,13 +172,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const paidPlans = plans.filter(plan => ["basic", "starter", "pro", "business"].includes(plan.code));
   const servicePlan = plans.find(plan => plan.code === "service_monthly");
   const activeName = plans.find(plan => plan.code === activePlan)?.name ?? activePlan;
-  const serviceActive = Boolean(serviceExpiry && new Date(serviceExpiry).getTime() > Date.now());
+  const serviceActive = Boolean(serviceExpiry);
 
   return <section className="smartplans-card">
     <div className="smartplans-heading"><div><span className="smartplans-kicker">PLANS &amp; SERVICING</span><h2>Choose your shop plan</h2><p>Annual plans are optional. Your basic shop QR stays available on the Free plan.</p></div><span className="smartplans-icon"><Sparkles size={22}/></span></div>
     <div className="smartplans-current">
       <div><small>Current plan</small><b>{activeName}</b>{planExpiry && <span>Valid until {new Date(planExpiry).toLocaleDateString("en-IN")}</span>}</div>
-      <div><small>Monthly servicing</small><b>{serviceActive ? "Active" : "Not subscribed"}</b>{serviceExpiry && <span>{serviceActive ? "Until " : "Expired "}{new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
+      <div><small>Monthly servicing</small><b>{serviceActive ? "Subscribed" : "Not subscribed"}</b>{serviceExpiry && <span>{new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
       <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
     </div>
     <div className="smartplans-grid">
