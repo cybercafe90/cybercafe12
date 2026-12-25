@@ -2,6 +2,10 @@
 -- Keep the legacy free plan row for historical foreign-key references, but make it unavailable for sale.
 update public.shop_plans set is_active = false, updated_at = now() where code = 'free';
 
+alter table public.shop_profiles drop constraint if exists shop_profiles_status_check;
+alter table public.shop_profiles add constraint shop_profiles_status_check
+  check (status = any (array['active','pending_payment','suspended','archived']));
+
 -- Existing free profiles must not remain publicly accessible.
 update public.shop_profiles
 set is_published = false,
@@ -108,10 +112,6 @@ as $function$
   from public.shop_profiles p
   where p.id = p_shop_id and p.owner_id = (select auth.uid());
 $function$;
-
-alter table public.shop_profiles drop constraint if exists shop_profiles_status_check;
-alter table public.shop_profiles add constraint shop_profiles_status_check
-  check (status = any (array['active','pending_payment','suspended','archived']));
 
 -- Prevent an authenticated shop owner from granting themselves a paid plan or publication.
 create or replace function private.enforce_shop_payment_gate()
