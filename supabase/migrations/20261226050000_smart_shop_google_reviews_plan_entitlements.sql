@@ -7,7 +7,7 @@ alter table public.shop_profiles
 alter table public.shop_profiles
   add constraint shop_profiles_google_reviews_url_check
   check (google_reviews_url is null or
-    (google_reviews_url ~* '^https?://(g\\.page|maps\\.app\\.goo\\.gl|google\\.com|www\\.google\\.com|search\\.google\\.com)(/|$)' and length(google_reviews_url) <= 2048));
+    (google_reviews_url ~* '^https?://(g\.page|maps\.app\.goo\.gl|google\.com|www\.google\.com|search\.google\.com)(/|$)' and length(google_reviews_url) <= 2048));
 
 create or replace function public.get_public_shop_profile(p_slug text)
 returns jsonb
