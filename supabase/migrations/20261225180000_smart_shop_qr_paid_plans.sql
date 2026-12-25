@@ -72,7 +72,7 @@ create or replace function public.activate_shop_payment(
   p_currency text
 ) returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
