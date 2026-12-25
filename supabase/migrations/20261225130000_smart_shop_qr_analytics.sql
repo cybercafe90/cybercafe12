@@ -6,8 +6,7 @@ alter table public.shop_scan_events
   add column if not exists visitor_hash text;
 
 create unique index if not exists shop_scan_events_daily_visitor_uidx
-  on public.shop_scan_events (shop_id, visit_day, visitor_hash)
-  where visit_day is not null and visitor_hash is not null;
+  on public.shop_scan_events (shop_id, visit_day, visitor_hash);
 
 create index if not exists shop_scan_events_shop_day_idx
   on public.shop_scan_events (shop_id, visit_day desc);
