@@ -286,9 +286,9 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
       <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><Download size={15}/> Open / save QR PNG</a>
       {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><Download size={15}/> Open vector SVG</a>}
       {hasPrint && <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print A4 / Save PDF</button>}
-      {!hasPremiumQr && <p className="smartqr-privacy-note">Upgrade to Basic or above to unlock the premium QR design, SVG and A4 print layout.</p>}
+      {!hasPremiumQr && <p className="smartqr-privacy-note">Some QR design or download features are disabled for this plan. Contact support for upgrade options.</p>}
     </div></div>
-    <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
+    {hasPrint && <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
       <header><span>BABA'S SMART SHOP QR</span><small>YOUR TRUST, OUR SERVICE.</small></header>
       <div className="smartqr-print-brand">{shop.logo_path && <img src={logoUrl(shop.logo_path)} alt="Shop logo"/>}<div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
       <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/>{shop.logo_path && <img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
@@ -296,7 +296,7 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
       <p>Contact · Directions · Social links · UPI</p>
       <code>{url}</code>
       <footer>Powered by BABA'S CYBER CAFE · Srinagar, Jammu &amp; Kashmir</footer>
-    </section>
+    </section>}
   </section>;
 }
 
