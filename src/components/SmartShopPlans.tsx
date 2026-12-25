@@ -128,7 +128,9 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         action: "create_order", shopId, purchaseType, planCode: selectedPlan,
       }, token);
       await loadRazorpay();
-      const checkout = new window.Razorpay!({
+      const RazorpayCheckout = window.Razorpay;
+      if (!RazorpayCheckout) throw new Error("Payment checkout could not be initialized.");
+      const checkout = new RazorpayCheckout({
         key: order.keyId, amount: order.amount, currency: order.currency,
         name: "BABA'S SMART SHOP QR", description: `${order.planName} · ${purchaseType === "service_addon" ? "Monthly servicing" : "Annual plan"}`,
         order_id: order.orderId, prefill: { contact: order.contact },
@@ -177,7 +179,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
     </div>
     <div className="smartplans-grid">
-      {paidPlans.map((plan, index) => <article className={plan.code === "pro" ? "smartplans-plan smartplans-featured" : "smartplans-plan"} key={plan.code}>
+      {paidPlans.map((plan) => <article className={plan.code === "pro" ? "smartplans-plan smartplans-featured" : "smartplans-plan"} key={plan.code}>
         {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
         <h3>{plan.name}</h3><div className="smartplans-price">{rupees(plan.price_paise)}<small>/year</small></div>
         <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
