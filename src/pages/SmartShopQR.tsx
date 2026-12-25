@@ -195,6 +195,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         instagram_url: form.instagram_url.trim() || null,
         whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id: form.upi_id.trim() || null, plan_code: "free",
+        status: "active", is_published: false, plan_expires_at: null,
         public_display_consent: publicConsent,
       }).select("*").single();
       if (error) throw error;
@@ -206,9 +207,9 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
   }
 
   return <><section className="smartqr-hero">
-    <span className="smartqr-eyebrow">FREE DIGITAL SHOP PROFILE</span>
+    <span className="smartqr-eyebrow">PAID DIGITAL SHOP REGISTRATION</span>
     <h1>Give your shop a smart digital identity.</h1>
-    <p>Register once, add your shop details and share one QR code with customers. Your shop link stays stable when you update your profile.</p>
+    <p>Register your shop details, choose an annual plan and complete secure payment. Your public profile and QR link are activated only after Razorpay confirms payment.</p>
     <div className="smartqr-trust"><span><ShieldCheck size={15}/> Secure owner account</span><span><QrCode size={15}/> Two QR styles</span><span><Store size={15}/> One shop per account</span></div>
   </section>
   <div className="smartqr-content-grid"><section className="smartqr-form-card">
@@ -238,9 +239,9 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       <label>Instagram profile URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
       
       {notice && <div className="smartqr-notice" role="alert">{notice}</div>}
-      <button className="smartqr-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Create my shop QR</button>
+      <button className="smartqr-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Register shop &amp; continue to plans</button>
     </form>
-  </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><QrCode size={24}/></span><h3>What you get</h3><ul><li>Public digital shop profile</li><li>Shop logo and contact buttons</li><li>WhatsApp, Facebook and Instagram links</li><li>UPI payment link (payment is not verified by QR)</li><li>Two branded QR download styles</li><li>One shop registration per account</li></ul><p className="smartqr-privacy-note">Your shop starts on the Free plan. No paid plan or payment is required to register.</p></aside></div></>;
+  </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><QrCode size={24}/></span><h3>What you get</h3><ul><li>Public digital shop profile</li><li>Shop logo and contact buttons</li><li>WhatsApp, Facebook and Instagram links</li><li>UPI payment link (payment is not verified by QR)</li><li>Two branded QR download styles</li><li>One shop registration per account</li></ul><p className="smartqr-privacy-note">Your registration is saved privately in the payment waitlist. Your shop is not published and no customer QR link is activated until your selected annual plan is paid and verified.</p></aside></div></>;
 }
 
 function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
@@ -392,7 +393,7 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
 }
 
 function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: Shop) => void }) {
-  const [effectivePlan, setEffectivePlan] = useState("free");
+  const [effectivePlan, setEffectivePlan] = useState("pending");
   const [editing, setEditing] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const logoPreview = useMemo(() => logoFile ? URL.createObjectURL(logoFile) : "", [logoFile]);
@@ -471,13 +472,13 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   }
   async function logout() { await supabase?.auth.signOut(); }
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
-    <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published && shop.public_display_consent ? "Published" : "Hidden"}</b></span><span>Logo: <b>Optional</b></span></div>
-    <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR styles</small><b>{effectivePlan === "free" ? "01" : "02"}</b></div><div><small>Shop status</small><b>Active</b></div></div>
+    <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Payment: <b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Awaiting payment" : "Verified"}</b></span><span>Public profile: <b>{effectivePlan !== "pending" && effectivePlan !== "expired" && shop.public_display_consent ? "Published" : "Waitlisted"}</b></span></div>
+    <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR access</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Locked" : "Active"}</b></div><div><small>Publication</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Waitlist" : "Published"}</b></div></div>
     <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
-      <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
+      <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small>{effectivePlan !== "pending" && effectivePlan !== "expired" ? <a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a> : <small>Your public link will activate after verified payment.</small>}</div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
-      <button className="smartqr-outline smartqr-consent-toggle" type="button" disabled={busy} onClick={()=>void setPublicConsent(!shop.public_display_consent)}>{busy ? "Updating…" : shop.public_display_consent ? "Hide public profile" : "Re-enable public profile"}</button>
+      {effectivePlan !== "pending" && effectivePlan !== "expired" && <button className="smartqr-outline smartqr-consent-toggle" type="button" disabled={busy} onClick={()=>void setPublicConsent(!shop.public_display_consent)}>{busy ? "Updating…" : shop.public_display_consent ? "Hide public profile" : "Re-enable public profile"}</button>}
       {notice && !editing && <div className="smartqr-notice" role="status">{notice}</div>}
       {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
         <label>Replace shop logo · JPG/PNG/WebP · Max 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setLogoFile(e.target.files?.[0] ?? null)}/></label>
@@ -486,7 +487,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
         {notice && <div className="smartqr-notice" role="status">{notice}</div>}<button className="smartqr-primary" disabled={busy}>{busy ? "Saving…" : <><Save size={16}/> Save changes</>}</button>
       </form>}
     </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><ShieldCheck size={24}/></span><h3>Account &amp; security</h3><ul><li>One shop linked to this account</li><li>Shop ID and QR link remain stable</li><li>Public details are editable anytime</li><li>Plan and publication status are protected</li></ul><p className="smartqr-privacy-note">Need help? Contact support@babacybercafe.in</p></aside></div>
-    <QRPreview shop={shop} planCode={effectivePlan}/>
+    {effectivePlan !== "pending" && effectivePlan !== "expired" && <QRPreview shop={shop} planCode={effectivePlan}/ >}
   </>;
 }
 
