@@ -7,7 +7,7 @@ alter table public.shop_profiles
 alter table public.shop_profiles
   add constraint shop_profiles_google_reviews_url_check
   check (google_reviews_url is null or
-    (google_reviews_url ~* '^https?://' and length(google_reviews_url) <= 2048));
+    (google_reviews_url ~* '^https?://(g\\.page|maps\\.app\\.goo\\.gl|google\\.com|www\\.google\\.com|search\\.google\\.com)(/|$)' and length(google_reviews_url) <= 2048));
 
 create or replace function public.get_public_shop_profile(p_slug text)
 returns jsonb
@@ -130,7 +130,14 @@ begin
      or (p_features - array[
        'svg_downloads','print_exports','analytics','analytics_days',
        'priority_support','assisted_setup','qr_styles'
-     ]) <> '{}'::jsonb then
+     ]) <> '{}'::jsonb
+     or (p_features ? 'analytics' and pg_catalog.jsonb_typeof(p_features->'analytics') <> 'boolean')
+     or (p_features ? 'svg_downloads' and pg_catalog.jsonb_typeof(p_features->'svg_downloads') <> 'boolean')
+     or (p_features ? 'print_exports' and pg_catalog.jsonb_typeof(p_features->'print_exports') <> 'boolean')
+     or (p_features ? 'priority_support' and pg_catalog.jsonb_typeof(p_features->'priority_support') <> 'boolean')
+     or (p_features ? 'assisted_setup' and pg_catalog.jsonb_typeof(p_features->'assisted_setup') <> 'boolean')
+     or (p_features ? 'qr_styles' and (pg_catalog.jsonb_typeof(p_features->'qr_styles') <> 'number' or (p_features->>'qr_styles')::integer not in (1,2)))
+     or (p_features ? 'analytics_days' and (pg_catalog.jsonb_typeof(p_features->'analytics_days') <> 'number' or (p_features->>'analytics_days')::integer not between 1 and 365)) then
     raise exception 'Invalid plan feature configuration';
   end if;
   update public.shop_plans
