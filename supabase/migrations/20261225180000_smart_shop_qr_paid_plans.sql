@@ -5,12 +5,12 @@ alter table public.shop_profiles
 
 insert into public.shop_plans (code, name, price_paise, duration_days, features, is_active)
 values
-  ('free', 'Free', 0, null, '{"photos":2,"analytics":false,"custom_theme":false,"qr_styles":2,"description":"Permanent basic shop profile"}'::jsonb, true),
-  ('basic', 'Basic', 29900, 365, '{"photos":2,"analytics":false,"custom_theme":false,"qr_styles":2,"description":"Digital shop profile, permanent QR, UPI, WhatsApp, phone and social links"}'::jsonb, true),
-  ('starter', 'Starter', 49900, 365, '{"photos":5,"analytics":true,"analytics_days":30,"custom_theme":true,"qr_styles":2,"print_exports":true,"description":"Premium QR designs, print-ready downloads, up to 5 photos and basic analytics"}'::jsonb, true),
-  ('pro', 'Pro', 99900, 365, '{"photos":15,"analytics":true,"analytics_days":365,"advanced_analytics":true,"reports":true,"offers":true,"description":"Advanced analytics, 12-month history, reports, offers and premium profile"}'::jsonb, true),
-  ('business', 'Business', 199900, 365, '{"photos":30,"analytics":true,"analytics_days":365,"advanced_analytics":true,"reports":true,"offers":true,"custom_branding":true,"banners":true,"priority_support":true,"description":"Custom branding, promotional banners, downloadable reports and priority support"}'::jsonb, true),
-  ('service_monthly', 'Monthly Servicing', 9900, 30, '{"service_addon":true,"description":"Optional monthly profile updates, QR branding assistance, photo/promotional updates, basic support and monthly performance report"}'::jsonb, true)
+  ('free', 'Free', 0, null, '{"analytics":false,"analytics_days":0,"qr_styles":1,"description":"Public shop profile, permanent QR, logo, contact, directions, UPI and social links"}'::jsonb, true),
+  ('basic', 'Basic', 29900, 365, '{"analytics":false,"analytics_days":0,"qr_styles":2,"svg_downloads":true,"print_exports":true,"description":"Everything in Free plus premium branded QR, SVG and A4 print downloads"}'::jsonb, true),
+  ('starter', 'Starter', 49900, 365, '{"analytics":true,"analytics_days":30,"qr_styles":2,"svg_downloads":true,"print_exports":true,"description":"Everything in Basic plus 30-day privacy-friendly scan analytics"}'::jsonb, true),
+  ('pro', 'Pro', 99900, 365, '{"analytics":true,"analytics_days":365,"qr_styles":2,"svg_downloads":true,"print_exports":true,"priority_support":true,"description":"Everything in Starter plus 12-month scan history and priority support"}'::jsonb, true),
+  ('business', 'Business', 199900, 365, '{"analytics":true,"analytics_days":365,"qr_styles":2,"svg_downloads":true,"print_exports":true,"priority_support":true,"assisted_setup":true,"description":"Everything in Pro plus priority business support and assisted setup"}'::jsonb, true),
+  ('service_monthly', 'Monthly Servicing', 9900, 30, '{"service_addon":true,"description":"Optional monthly profile updates, QR design assistance, photo/promotional updates, basic support and a monthly scan report"}'::jsonb, true)
 on conflict (code) do update set
   name = excluded.name,
   price_paise = excluded.price_paise,
@@ -100,7 +100,10 @@ begin
   end if;
 
   if v_order.status = 'paid' then
-    return jsonb_build_object('activated', true, 'duplicate', true, 'purchase_type', v_order.purchase_type);
+    if v_order.provider_payment_id = p_provider_payment_id then
+      return jsonb_build_object('activated', true, 'duplicate', true, 'purchase_type', v_order.purchase_type);
+    end if;
+    return jsonb_build_object('activated', false, 'reason', 'order_already_paid_with_another_payment');
   end if;
 
   if v_order.status <> 'pending' then
@@ -155,3 +158,150 @@ $function$;
 
 revoke all on function public.activate_shop_payment(text, text, integer, text) from public, anon, authenticated;
 grant execute on function public.activate_shop_payment(text, text, integer, text) to service_role;
+
+
+-- Effective entitlements are evaluated against expiry immediately; the scheduled
+-- task below also normalizes stored subscription statuses every 15 minutes.
+create or replace function public.get_shop_entitlement(p_shop_id uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  select jsonb_build_object(
+    'plan_code', case
+      when p.plan_code in ('basic','starter','pro','business')
+        and p.plan_expires_at > now() then p.plan_code
+      else 'free'
+    end,
+    'plan_expires_at', p.plan_expires_at,
+    'analytics_days', case
+      when p.plan_code = 'starter' and p.plan_expires_at > now() then 30
+      when p.plan_code in ('pro','business') and p.plan_expires_at > now() then 365
+      else 0
+    end,
+    'service_addon_expires_at', p.service_addon_expires_at,
+    'service_active', exists (
+      select 1 from public.shop_service_subscriptions s
+      where s.shop_id = p.id and s.status = 'active' and s.ends_at > now()
+    )
+  )
+  from public.shop_profiles p
+  where p.id = p_shop_id and p.owner_id = (select auth.uid());
+$function$;
+revoke all on function public.get_shop_entitlement(uuid) from public, anon;
+grant execute on function public.get_shop_entitlement(uuid) to authenticated;
+
+create or replace function public.get_shop_scan_analytics(
+  p_shop_id uuid,
+  p_days integer default 30
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $function$
+  with owner_shop as (
+    select p.id,
+      case
+        when p.plan_code = 'starter' and p.plan_expires_at > now() then 30
+        when p.plan_code in ('pro','business') and p.plan_expires_at > now() then 365
+        else 0
+      end as allowed_days,
+      case
+        when p.plan_code in ('starter','pro','business') and p.plan_expires_at > now() then p.plan_code
+        else 'free'
+      end as effective_plan
+    from public.shop_profiles p
+    where p.id = p_shop_id and p.owner_id = (select auth.uid())
+  ),
+  settings as (
+    select greatest(1, least(coalesce(p_days, 30), s.allowed_days)) as days,
+      (now() at time zone 'Asia/Kolkata')::date as today,
+      s.allowed_days,
+      s.effective_plan
+    from owner_shop s
+  ),
+  daily as (
+    select e.visit_day as day, count(*)::integer as visits
+    from public.shop_scan_events e
+    join owner_shop s on s.id = e.shop_id
+    cross join settings cfg
+    where cfg.allowed_days > 0
+      and e.visit_day >= cfg.today - (cfg.days - 1)
+      and e.visit_day <= cfg.today
+    group by e.visit_day
+  ),
+  calendar as (
+    select generate_series(
+      cfg.today - (cfg.days - 1),
+      cfg.today,
+      interval '1 day'
+    )::date as day
+    from settings cfg
+    where cfg.allowed_days > 0
+  )
+  select case
+    when not exists (select 1 from owner_shop) then '{}'::jsonb
+    else jsonb_build_object(
+      'entitled', (select allowed_days > 0 from settings),
+      'plan_code', (select effective_plan from settings),
+      'total', coalesce((select sum(d.visits) from daily d), 0),
+      'today', coalesce((select d.visits from daily d cross join settings cfg where d.day = cfg.today), 0),
+      'daily', coalesce((
+        select jsonb_agg(
+          jsonb_build_object(
+            'date', to_char(c.day, 'YYYY-MM-DD'),
+            'visits', coalesce(d.visits, 0)
+          ) order by c.day
+        )
+        from calendar c
+        left join daily d on d.day = c.day
+      ), '[]'::jsonb)
+    )
+  end;
+$function$;
+revoke all on function public.get_shop_scan_analytics(uuid, integer) from public, anon;
+grant execute on function public.get_shop_scan_analytics(uuid, integer) to authenticated;
+
+create or replace function private.expire_shop_subscriptions()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  update public.shop_subscriptions
+  set status = 'expired', updated_at = now()
+  where status = 'active' and ends_at is not null and ends_at <= now();
+
+  update public.shop_service_subscriptions
+  set status = 'expired'
+  where status = 'active' and ends_at <= now();
+
+  update public.shop_profiles
+  set plan_code = 'free', updated_at = now()
+  where plan_code <> 'free'
+    and plan_expires_at is not null
+    and plan_expires_at <= now();
+end;
+$function$;
+revoke all on function private.expire_shop_subscriptions() from public, anon, authenticated;
+
+do $schedule$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.unschedule(jobid) from cron.job where jobname = 'smart-shop-subscription-expiry';
+    perform cron.schedule(
+      'smart-shop-subscription-expiry',
+      '*/15 * * * *',
+      'select private.expire_shop_subscriptions();'
+    );
+  end if;
+end;
+$schedule$;
+
+grant select on public.shop_payment_orders, public.shop_service_subscriptions to authenticated;
+revoke all on public.shop_payment_orders, public.shop_service_subscriptions from anon;
