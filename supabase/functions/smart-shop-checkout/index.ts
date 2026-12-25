@@ -78,9 +78,13 @@ Deno.serve(async (request) => {
 
     if (prior?.provider_order_id) {
       const existing = await razorpayRequest(`/orders/${encodeURIComponent(prior.provider_order_id)}`, 'GET')
-      if ((existing.status === 'created' || existing.status === 'attempted') &&
+      if ((existing.status === 'created' || existing.status === 'attempted' || existing.status === 'paid') &&
           Number(existing.amount) === plan.price_paise && existing.currency === 'INR') {
-        return response(request, { orderId: existing.id, amount: existing.amount, currency: existing.currency, keyId: Deno.env.get('RAZORPAY_KEY_ID'), planName: plan.name }, 200, { 'Cache-Control': 'no-store' })
+        return response(request, {
+          orderId: existing.id, amount: existing.amount, currency: existing.currency,
+          keyId: Deno.env.get('RAZORPAY_KEY_ID'), planName: plan.name,
+          alreadyPaid: existing.status === 'paid',
+        }, 200, { 'Cache-Control': 'no-store' })
       }
     }
 
