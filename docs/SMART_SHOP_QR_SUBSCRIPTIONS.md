@@ -13,7 +13,7 @@ All amounts are in INR.
 | Business | ₹1,999 | 365 days |
 | Optional monthly servicing | ₹99 | 30 days |
 
-The monthly servicing add-on is independent of the annual plan. Its expiry or cancellation must never disable the shop profile or permanent QR.
+The monthly servicing add-on is independent of the annual plan, prepaid for 30 days, and does not auto-renew. Its expiry must never disable the shop profile or permanent QR.
 
 ## Payment flow
 
@@ -33,7 +33,7 @@ The monthly servicing add-on is independent of the annual plan. Its expiry or ca
 3. In Razorpay Dashboard, ensure the existing webhook URL points to the deployed `razorpay-webhook` Edge Function and includes the `payment.captured` event.
 4. Deploy the SQL migration before deploying the checkout and webhook functions.
 5. Deploy `smart-shop-checkout` with JWT verification enabled; keep `razorpay-webhook` public at the platform gateway because it authenticates with the Razorpay HMAC signature.
-6. Test with a small live/test-mode payment before enabling paid purchases for customers.
+6. Test with a small Razorpay test-mode payment before enabling live paid purchases for customers. The checkout is manual-renewal only; no automatic charges are created.
 
 ## Rollout guardrails
 
