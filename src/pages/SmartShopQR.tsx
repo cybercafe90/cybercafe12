@@ -48,6 +48,17 @@ function validHttpUrl(value: string) {
   try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:"; }
   catch { return false; }
 }
+async function hasValidImageSignature(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isPng = bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((value,index)=>bytes[index]===value);
+  const isJpeg = bytes.length >= 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+  const isWebp = bytes.length >= 12
+    && String.fromCharCode(...bytes.slice(0,4))==="RIFF"
+    && String.fromCharCode(...bytes.slice(8,12))==="WEBP";
+  return (file.type==="image/png" && isPng)
+    || (file.type==="image/jpeg" && isJpeg)
+    || (file.type==="image/webp" && isWebp);
+}
 function logoUrl(path: string) {
   if (!supabase || !path) return "";
   return supabase.storage.from("shop-logos").getPublicUrl(path).data.publicUrl;
@@ -137,6 +148,8 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     if (!file) return setNotice("Upload your shop logo to continue. A logo is mandatory.");
     if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 2*1024*1024)
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
+    if (!(await hasValidImageSignature(file)))
+      return setNotice("The selected file does not match its image format. Choose a valid JPG, PNG or WebP logo.");
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,"")))
       return setNotice("Enter a valid phone number with country code if needed.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number)))
@@ -157,7 +170,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       if (uploadError) throw uploadError;
       uploadedPath = path;
       const { data, error } = await supabase.from("shop_profiles").insert({
-        owner_id: userId, shop_name: form.shop_name.trim(), slug: (slugify(form.shop_name) || "shop") + "-" + userId.slice(0,8),
+        owner_id: userId, shop_name: form.shop_name.trim(), slug: (slugify(form.shop_name).slice(0,57) || "shop") + "-" + userId.slice(0,12),
         owner_name: form.owner_name.trim(), phone: form.phone.replace(/[\s()-]/g,""),
         email: form.email.trim() || null, category: form.category, description: form.description.trim(),
         address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
