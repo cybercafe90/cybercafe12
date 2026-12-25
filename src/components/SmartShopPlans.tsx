@@ -19,6 +19,7 @@ type CheckoutOrder = {
   planName: string;
   shopName?: string;
   contact?: string;
+  alreadyPaid?: boolean;
 };
 
 type RazorpayResult = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
@@ -136,6 +137,11 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       const order = await callFunction<CheckoutOrder>("smart-shop-checkout", {
         action: "create_order", shopId, purchaseType, planCode: selectedPlan,
       }, token);
+      if (order.alreadyPaid) {
+        setNotice("Razorpay already reports this order as paid. Checking server confirmation; please do not pay again.");
+        await waitForWebhook(order.orderId);
+        return;
+      }
       await loadRazorpay();
       const RazorpayCheckout = window.Razorpay;
       if (!RazorpayCheckout) throw new Error("Payment checkout could not be initialized.");
