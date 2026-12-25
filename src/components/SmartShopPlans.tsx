@@ -1,0 +1,202 @@
+import { useEffect, useState } from "react";
+import { Check, Clock3, CreditCard, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
+import { callFunction, supabase } from "../lib/supabase";
+import "./smart-shop-plans.css";
+
+type Plan = {
+  code: string;
+  name: string;
+  price_paise: number;
+  duration_days: number | null;
+  features: Record<string, unknown>;
+};
+
+type CheckoutOrder = {
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  planName: string;
+  shopName?: string;
+  contact?: string;
+};
+
+type RazorpayResult = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
+type RazorpayOptions = {
+  key: string; amount: number; currency: string; name: string; description: string;
+  order_id: string; prefill?: { name?: string; contact?: string };
+  theme?: { color: string };
+  handler: (result: RazorpayResult) => void;
+  modal?: { ondismiss?: () => void };
+};
+declare global {
+  interface Window { Razorpay?: new (options: RazorpayOptions) => { open: () => void; on: (event: string, callback: (payload: { error?: { description?: string } }) => void) => void }; }
+}
+
+async function loadRazorpay() {
+  if (window.Razorpay) return;
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-smart-shop-razorpay="true"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("Payment checkout could not load.")), { once: true });
+      if (window.Razorpay) resolve();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.dataset.smartShopRazorpay = "true";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Payment checkout could not load."));
+    document.body.appendChild(script);
+  });
+  if (!window.Razorpay) throw new Error("Payment checkout could not be initialized.");
+}
+
+function rupees(paise: number) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
+}
+
+function featureLines(plan: Plan) {
+  const features = plan.features ?? {};
+  const lines: string[] = [];
+  if (typeof features.description === "string") lines.push(features.description);
+  if (typeof features.photos === "number") lines.push(`Up to ${features.photos} shop photos`);
+  if (features.analytics === true) lines.push(`${features.analytics_days === 365 ? "12-month" : "30-day"} scan analytics`);
+  if (features.print_exports === true) lines.push("PNG, SVG and print-ready QR downloads");
+  if (features.advanced_analytics === true) lines.push("Advanced reports and click statistics");
+  if (features.custom_branding === true) lines.push("Custom branding and promotional banners");
+  if (features.priority_support === true) lines.push("Priority technical support");
+  return lines;
+}
+
+export default function SmartShopPlans({ shopId, planCode, planExpiresAt, serviceExpiresAt }: {
+  shopId: string; planCode: string; planExpiresAt?: string | null; serviceExpiresAt?: string | null;
+}) {
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [activePlan, setActivePlan] = useState(planCode);
+  const [planExpiry, setPlanExpiry] = useState(planExpiresAt ?? null);
+  const [serviceExpiry, setServiceExpiry] = useState(serviceExpiresAt ?? null);
+  const [lastOrder, setLastOrder] = useState<string | null>(null);
+
+  async function refresh() {
+    if (!supabase) return;
+    const [{ data: profile }, { data: rows }] = await Promise.all([
+      supabase.from("shop_profiles").select("plan_code,plan_expires_at,service_addon_expires_at").eq("id", shopId).maybeSingle(),
+      supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
+    ]);
+    if (profile) {
+      setActivePlan(profile.plan_code);
+      setPlanExpiry(profile.plan_expires_at);
+      setServiceExpiry(profile.service_addon_expires_at);
+    }
+    if (rows) setPlans(rows as Plan[]);
+  }
+
+  useEffect(() => { void refresh(); }, [shopId]);
+
+  async function waitForWebhook(orderId: string) {
+    if (!supabase) return;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await new Promise(resolve => window.setTimeout(resolve, 2000));
+      const { data } = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", orderId).maybeSingle();
+      if (data?.status === "paid") {
+        await refresh();
+        setNotice("Payment verified. Your Smart Shop purchase is now active.");
+        setLastOrder(null);
+        return;
+      }
+    }
+    setLastOrder(orderId);
+    setNotice("Payment submitted. Activation is waiting for Razorpay's verified payment webhook. You can safely refresh the status; do not pay again.");
+  }
+
+  async function purchase(purchaseType: "plan" | "service_addon", selectedPlan: string) {
+    if (!supabase || busy) return;
+    setBusy(selectedPlan);
+    setNotice("");
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Your sign-in session expired. Please sign in again.");
+      const order = await callFunction<CheckoutOrder>("smart-shop-checkout", {
+        action: "create_order", shopId, purchaseType, planCode: selectedPlan,
+      }, token);
+      await loadRazorpay();
+      const checkout = new window.Razorpay!({
+        key: order.keyId, amount: order.amount, currency: order.currency,
+        name: "BABA'S SMART SHOP QR", description: `${order.planName} · ${purchaseType === "service_addon" ? "Monthly servicing" : "Annual plan"}`,
+        order_id: order.orderId, prefill: { contact: order.contact },
+        theme: { color: "#00d4e8" },
+        handler: () => {
+          setNotice("Payment submitted. Verifying payment status with the server…");
+          void waitForWebhook(order.orderId);
+        },
+        modal: { ondismiss: () => setBusy(null) },
+      });
+      checkout.on("payment.failed", payload => {
+        setNotice(payload.error?.description || "Payment did not complete. You can retry safely.");
+        setBusy(null);
+      });
+      checkout.open();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not start payment.");
+      setBusy(null);
+    }
+  }
+
+  async function checkStatus() {
+    if (!lastOrder || !supabase) { await refresh(); return; }
+    setBusy("refresh");
+    const { data } = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", lastOrder).maybeSingle();
+    if (data?.status === "paid") {
+      setLastOrder(null);
+      setNotice("Payment verified and activated.");
+    } else {
+      setNotice("Payment is not yet confirmed by Razorpay. Please do not pay again.");
+    }
+    await refresh();
+    setBusy(null);
+  }
+
+  const paidPlans = plans.filter(plan => ["basic", "starter", "pro", "business"].includes(plan.code));
+  const servicePlan = plans.find(plan => plan.code === "service_monthly");
+  const activeName = plans.find(plan => plan.code === activePlan)?.name ?? activePlan;
+  const serviceActive = Boolean(serviceExpiry && new Date(serviceExpiry).getTime() > Date.now());
+
+  return <section className="smartplans-card">
+    <div className="smartplans-heading"><div><span className="smartplans-kicker">PLANS &amp; SERVICING</span><h2>Choose your shop plan</h2><p>Annual plans are optional. Your basic shop QR stays available on the Free plan.</p></div><span className="smartplans-icon"><Sparkles size={22}/></span></div>
+    <div className="smartplans-current">
+      <div><small>Current plan</small><b>{activeName}</b>{planExpiry && <span>Valid until {new Date(planExpiry).toLocaleDateString("en-IN")}</span>}</div>
+      <div><small>Monthly servicing</small><b>{serviceActive ? "Active" : "Not subscribed"}</b>{serviceExpiry && <span>{serviceActive ? "Until " : "Expired "}{new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
+      <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
+    </div>
+    <div className="smartplans-grid">
+      {paidPlans.map((plan, index) => <article className={plan.code === "pro" ? "smartplans-plan smartplans-featured" : "smartplans-plan"} key={plan.code}>
+        {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
+        <h3>{plan.name}</h3><div className="smartplans-price">{rupees(plan.price_paise)}<small>/year</small></div>
+        <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
+        <button type="button" disabled={Boolean(busy)} onClick={()=>void purchase("plan",plan.code)}>
+          {busy === plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
+          {activePlan === plan.code ? "Renew plan" : "Choose plan"}
+        </button>
+      </article>)}
+    </div>
+    {servicePlan && <div className="smartplans-addon">
+      <div><span className="smartplans-addon-label"><Clock3 size={15}/> OPTIONAL ADD-ON</span><h3>Monthly shop servicing</h3>
+        <p>Profile edits, QR design assistance, photo and promotional updates, basic support and a monthly scan report.</p>
+      </div>
+      <div className="smartplans-addon-action"><b>{rupees(servicePlan.price_paise)}<small>/month</small></b>
+        <button type="button" disabled={Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
+          {busy === servicePlan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
+          {serviceActive ? "Extend servicing" : "Add servicing"}
+        </button>
+      </div>
+    </div>}
+    {notice && <div className="smartplans-notice" role="status">{notice}{lastOrder && <button type="button" onClick={()=>void checkStatus()} disabled={busy === "refresh"}>{busy === "refresh" ? "Checking…" : "Check payment status"}</button>}</div>}
+    <p className="smartplans-footnote">Secure Razorpay checkout · INR · No UPI PIN is requested here. Plan activation occurs only after the payment is verified by the server. Servicing is separate and does not affect your shop QR when cancelled or expired.</p>
+  </section>;
+}
