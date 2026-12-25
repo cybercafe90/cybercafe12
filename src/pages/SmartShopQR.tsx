@@ -15,22 +15,22 @@ type Shop = {
   id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
   phone: string; email: string | null; category: string; description: string;
   address: string; logo_path: string | null; facebook_url: string | null;
-  instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
+  instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null; google_reviews_url: string | null;
   plan_code: string; plan_expires_at?: string | null; service_addon_expires_at?: string | null; status: string; is_published: boolean; public_display_consent: boolean;
 };
 
-type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id">;
+type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id" | "google_reviews_url">;
 
 type ShopForm = {
   shop_name: string; owner_name: string; phone: string; email: string;
   category: string; description: string; address: string; facebook_url: string;
-  instagram_url: string; whatsapp_number: string; upi_id: string;
+  instagram_url: string; whatsapp_number: string; upi_id: string; google_reviews_url: string;
 };
 
 const emptyForm: ShopForm = {
   shop_name: "", owner_name: "", phone: "", email: "", category: "Grocery",
   description: "", address: "", facebook_url: "", instagram_url: "",
-  whatsapp_number: "", upi_id: "",
+  whatsapp_number: "", upi_id: "", google_reviews_url: "",
 };
 const categories = ["Grocery", "Medical", "Clothing", "Electronics", "Restaurant", "Handloom", "Salon", "Other"];
 const origin = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
@@ -44,6 +44,14 @@ function cleanPhone(value: string) { return value.replace(/[^0-9]/g, ""); }
 function slugify(value: string) {
   return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 61);
+}
+function validGoogleReviewsUrl(value: string) {
+  if (!value.trim()) return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:")
+      && ["g.page","maps.app.goo.gl","google.com","www.google.com","search.google.com"].includes(url.hostname.toLowerCase());
+  } catch { return false; }
 }
 function validHttpUrl(value: string) {
   if (!value.trim()) return true;
@@ -170,8 +178,8 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       return setNotice("Enter a valid phone number with country code if needed.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number)))
       return setNotice("WhatsApp number must contain 10–15 digits.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url))
-      return setNotice("Social links must be valid http or https URLs.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validGoogleReviewsUrl(form.google_reviews_url))
+      return setNotice("Social and Google Reviews links must be valid http or https URLs.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id))
       return setNotice("Enter a valid UPI ID, or leave it blank.");
     setBusy(true); setNotice("");
@@ -193,6 +201,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         email: form.email.trim() || null, category: form.category, description: form.description.trim(),
         address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
         instagram_url: form.instagram_url.trim() || null,
+        google_reviews_url: form.google_reviews_url.trim() || null,
         whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id: form.upi_id.trim() || null, plan_code: "free",
         status: "pending_payment", is_published: false, plan_expires_at: null,
@@ -237,6 +246,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       </div>
       <label>Facebook profile/page URL<input type="url" value={form.facebook_url} onChange={e=>set("facebook_url",e.target.value)} placeholder="https://facebook.com/yourshop"/></label>
       <label>Instagram profile URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
+      <label>Google Reviews link (optional)<input type="url" value={form.google_reviews_url} onChange={e=>set("google_reviews_url",e.target.value)} placeholder="https://g.page/r/your-review-link"/></label>
       
       {notice && <div className="smartqr-notice" role="alert">{notice}</div>}
       <button className="smartqr-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Register shop &amp; continue to plans</button>
@@ -244,8 +254,10 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
   </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><QrCode size={24}/></span><h3>What you get</h3><ul><li>Public digital shop profile</li><li>Shop logo and contact buttons</li><li>WhatsApp, Facebook and Instagram links</li><li>UPI payment link (payment is not verified by QR)</li><li>Two branded QR download styles</li><li>One shop registration per account</li></ul><p className="smartqr-privacy-note">Your registration is saved privately in the payment waitlist. Your shop is not published and no customer QR link is activated until your selected annual plan is paid and verified.</p></aside></div></>;
 }
 
-function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
-  const hasPremiumQr = planCode !== "free";
+function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string; features: Record<string, unknown> }) {
+  const hasPremiumQr = planCode !== "free" && features.qr_styles === 2;
+  const hasSvg = features.svg_downloads === true;
+  const hasPrint = features.print_exports === true;
   const url = shopUrl(shop.slug);
   const image = qrUrl(shop.slug);
   const vectorImage = svgQrUrl(shop.slug);
@@ -259,24 +271,24 @@ function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
       <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/>{shop.logo_path && <img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
       <div className="smartqr-resource-actions">
         <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
-        {hasPremiumQr && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
+        {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
       </div>
     </article>
     {hasPremiumQr && <article className="smartqr-form-card"><h2>Premium branded QR</h2><p>Branded QR artwork with your shop name and clear scan instruction.</p>
       <div className="smartqr-premium-qr"><div><img src={image} alt={`Premium QR code for ${shop.shop_name}`}/></div><b>{shop.shop_name}</b><small>SCAN TO VIEW OUR SHOP</small></div>
       <div className="smartqr-resource-actions">
         <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
-        <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>
+        {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
       </div>
     </article>}
     <div className="smartqr-form-card smartqr-link-card"><h3>Your permanent shop link</h3><code>{url}</code><div className="smartqr-resource-actions">
       <button className="smartqr-outline" type="button" onClick={copy}><Copy size={15}/>{copied ? "Copied" : "Copy link"}</button>
       <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><Download size={15}/> Open / save QR PNG</a>
-      {hasPremiumQr && <><a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><Download size={15}/> Open vector SVG</a>
-      <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print A4 / Save PDF</button></>}
-      {!hasPremiumQr && <p className="smartqr-privacy-note">Upgrade to Basic or above to unlock the premium QR design, SVG and A4 print layout.</p>}
+      {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><Download size={15}/> Open vector SVG</a>}
+      {hasPrint && <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print A4 / Save PDF</button>}
+      {!hasPremiumQr && <p className="smartqr-privacy-note">Some QR design or download features are disabled for this plan. Contact support for upgrade options.</p>}
     </div></div>
-    <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
+    {hasPrint && <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
       <header><span>BABA'S SMART SHOP QR</span><small>YOUR TRUST, OUR SERVICE.</small></header>
       <div className="smartqr-print-brand">{shop.logo_path && <img src={logoUrl(shop.logo_path)} alt="Shop logo"/>}<div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
       <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/>{shop.logo_path && <img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
@@ -284,19 +296,20 @@ function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
       <p>Contact · Directions · Social links · UPI</p>
       <code>{url}</code>
       <footer>Powered by BABA'S CYBER CAFE · Srinagar, Jammu &amp; Kashmir</footer>
-    </section>
+    </section>}
   </section>;
 }
 
 type ShopAnalytics = { total: number; today: number; daily: { date: string; visits: number }[] };
 
-function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string }) {
+function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCode: string; features: Record<string, unknown> }) {
+  const analyticsDays = Number(features.analytics_days) > 0 ? Number(features.analytics_days) : 30;
   const [analytics, setAnalytics] = useState<ShopAnalytics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    if (!supabase || !["starter","pro","business"].includes(planCode)) return;
+    if (!supabase || features.analytics !== true) return;
     let live = true;
-    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: planCode === "starter" ? 30 : 365 }).then(({ data, error }) => {
+    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays }).then(({ data, error }) => {
       if (!live) return;
       if (error || !data || (data as {entitled?:boolean}).entitled !== true || !Array.isArray((data as ShopAnalytics).daily)) {
         setUnavailable(true);
@@ -306,17 +319,17 @@ function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string
       setUnavailable(false);
     });
     return () => { live = false; };
-  }, [shopId, planCode]);
+  }, [shopId, planCode, features.analytics, analyticsDays]);
   const maxVisits = Math.max(1, ...(analytics?.daily.map(day => day.visits) ?? [0]));
   return <section className="smartqr-form-card smartqr-analytics">
-    <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>{planCode === "starter" ? "Last 30 days" : "Last 12 months"} · India time</p></div></div>
-    {!["starter","pro","business"].includes(planCode) ? <p className="smartqr-privacy-note">Scan analytics are included from the Starter plan (₹499/year). Upgrade to unlock privacy-friendly scan reports.</p>
+    <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>{analyticsDays > 30 ? "Last 12 months" : "Last 30 days"} · India time</p></div></div>
+    {features.analytics !== true ? <p className="smartqr-privacy-note">Scan analytics are available on plans where this feature is enabled. Check your plan details or contact support.</p>
       : unavailable ? <p className="smartqr-privacy-note">Scan analytics are temporarily unavailable. Please refresh later.</p>
       : !analytics ? <p className="smartqr-privacy-note">Loading scan activity…</p>
       : <>
         <div className="smartqr-analytics-totals"><div><small>Estimated visits</small><b>{analytics.total.toLocaleString("en-IN")}</b></div><div><small>Today</small><b>{analytics.today.toLocaleString("en-IN")}</b></div></div>
-        <div className="smartqr-chart" role="img" aria-label={`${planCode === "starter" ? "Daily" : "Monthly"} estimated unique IP visits for the ${planCode === "starter" ? "last 30 days" : "last 12 months"}`}>
-          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{planCode === "starter" ? day.date.slice(8) : day.date.slice(2,7)}</small></div>)}
+        <div className="smartqr-chart" role="img" aria-label={`${analyticsDays > 30 ? "Monthly" : "Daily"} estimated unique IP visits for the ${analyticsDays > 30 ? "last 12 months" : "last 30 days"}`}>
+          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{analyticsDays > 30 ? day.date.slice(2,7) : day.date.slice(8)}</small></div>)}
         </div>
         <p className="smartqr-privacy-note">Approximate unique IP addresses per day. Raw IP addresses are not stored; shared networks and changing IPs can affect counts.</p>
       </>}
@@ -394,6 +407,7 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
 
 function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: Shop) => void }) {
   const [effectivePlan, setEffectivePlan] = useState("pending");
+  const [effectiveFeatures, setEffectiveFeatures] = useState<Record<string, unknown>>({});
   const [editing, setEditing] = useState(false);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const logoPreview = useMemo(() => logoFile ? URL.createObjectURL(logoFile) : "", [logoFile]);
@@ -404,7 +418,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
     category:shop.category, description:shop.description, address:shop.address,
     facebook_url:shop.facebook_url ?? "", instagram_url:shop.instagram_url ?? "",
-    whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "",
+    whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "", google_reviews_url:shop.google_reviews_url ?? "",
   });
   const url = shopUrl(shop.slug);
   useEffect(() => {
@@ -412,16 +426,16 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     void Promise.resolve().then(async () => {
       if (!supabase) return;
       const { data } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
-      if (live && data?.plan_code) setEffectivePlan(data.plan_code);
+      if (live && data?.plan_code) { setEffectivePlan(data.plan_code); setEffectiveFeatures((data.features ?? {}) as Record<string, unknown>); }
     });
     return () => { live = false; };
-  }, [shop.id]);
+  }, [shop.id, effectivePlan]);
   async function save(event: FormEvent) {
     event.preventDefault(); if (!supabase) return;
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Enter valid social links.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validGoogleReviewsUrl(form.google_reviews_url)) return setNotice("Enter valid social and Google Reviews links.");
     if (logoFile && (!["image/jpeg","image/png","image/webp"].includes(logoFile.type) || logoFile.size > 2*1024*1024))
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
     if (logoFile && !(await hasValidImageSignature(logoFile)))
@@ -439,7 +453,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
         shop_name:form.shop_name.trim(), owner_name:form.owner_name.trim(), phone:form.phone.replace(/[\s()-]/g,""),
         email:form.email.trim() || null, category:form.category, description:form.description.trim(),
         address:form.address.trim(), facebook_url:form.facebook_url.trim() || null,
-        instagram_url:form.instagram_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
+        instagram_url:form.instagram_url.trim() || null, google_reviews_url:form.google_reviews_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id:form.upi_id.trim() || null, ...(uploadedLogoPath ? { logo_path: uploadedLogoPath } : {}),
       }).eq("id",shop.id).select("*").single();
       if (error) throw error;
@@ -474,7 +488,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Payment: <b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Awaiting payment" : "Verified"}</b></span><span>Public profile: <b>{effectivePlan !== "pending" && effectivePlan !== "expired" && shop.public_display_consent ? "Published" : "Waitlisted"}</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR access</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Locked" : "Active"}</b></div><div><small>Publication</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Waitlist" : "Published"}</b></div></div>
-    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan} features={effectiveFeatures}/>{effectiveFeatures.priority_support === true || effectiveFeatures.assisted_setup === true ? <CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/> : <section className="smartqr-form-card smartqr-customer-support"><h2>Priority support</h2><p>Dedicated service requests are included with Pro and Business plans. Upgrade your plan to unlock priority support and request tracking.</p></section>}<div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small>{effectivePlan !== "pending" && effectivePlan !== "expired" ? <a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a> : <small>Your public link will activate after verified payment.</small>}</div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
@@ -483,11 +497,11 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
       {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
         <label>Replace shop logo · JPG/PNG/WebP · Max 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setLogoFile(e.target.files?.[0] ?? null)}/></label>
         {logoPreview && <div className="smartqr-logo-preview"><img src={logoPreview} alt="New shop logo preview"/><span>New logo preview</span></div>}
-        {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
+        {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url","google_reviews_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
         {notice && <div className="smartqr-notice" role="status">{notice}</div>}<button className="smartqr-primary" disabled={busy}>{busy ? "Saving…" : <><Save size={16}/> Save changes</>}</button>
       </form>}
     </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><ShieldCheck size={24}/></span><h3>Account &amp; security</h3><ul><li>One shop linked to this account</li><li>Shop ID and QR link remain stable</li><li>Public details are editable anytime</li><li>Plan and publication status are protected</li></ul><p className="smartqr-privacy-note">Need help? Contact support@babacybercafe.in</p></aside></div>
-    {effectivePlan !== "pending" && effectivePlan !== "expired" && <QRPreview shop={shop} planCode={effectivePlan} />}
+    {effectivePlan !== "pending" && effectivePlan !== "expired" && <QRPreview shop={shop} planCode={effectivePlan} features={effectiveFeatures} />}
   </>;
 }
 
@@ -530,7 +544,8 @@ function PublicShop({ slug }: { slug: string }) {
       {maps && <a href={maps} target="_blank" rel="noreferrer"><MapPin size={17}/> Directions</a>}
     </div>
     <div>{shop.facebook_url && <a className="smartqr-social-link" href={shop.facebook_url} target="_blank" rel="noreferrer"><Facebook size={15}/> Facebook</a>}
-      {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}</div>
+      {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}
+      {shop.google_reviews_url && <a className="smartqr-social-link" href={shop.google_reviews_url} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Leave a Google review</a>}</div>
     {upi && <small>UPI opens your payment app. This QR profile does not verify or confirm a payment.</small>}<small>Digital shop profile · BABA'S SMART SHOP QR</small>
   </article></Shell>;
 }
