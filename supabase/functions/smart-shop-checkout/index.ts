@@ -23,6 +23,7 @@ async function razorpayRequest(path: string, method: string, body?: unknown) {
 Deno.serve(async (request) => {
   const early = preflight(request)
   if (early) return early
+  if (request.method !== 'POST') return response(request, { error: 'Method not allowed.' }, 405)
   try {
     const raw = await request.text()
     if (raw.length > 3000) return response(request, { error: 'Request is too large.' }, 413)
@@ -51,7 +52,7 @@ Deno.serve(async (request) => {
     const shopId = typeof body.shopId === 'string' ? body.shopId : ''
     const purchaseType = body.purchaseType === 'service_addon' ? 'service_addon' : body.purchaseType === 'plan' ? 'plan' : ''
     const planCode = purchaseType === 'service_addon' ? 'service_monthly' : typeof body.planCode === 'string' ? body.planCode : ''
-    if (!/^[0-9a-f-]{36}$/i.test(shopId) || !purchaseType) return response(request, { error: 'Invalid shop or purchase selection.' }, 400)
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shopId) || !purchaseType) return response(request, { error: 'Invalid shop or purchase selection.' }, 400)
 
     const { data: shop, error: shopError } = await admin.from('shop_profiles')
       .select('id, owner_id, shop_name, phone, plan_code, plan_expires_at').eq('id', shopId).eq('owner_id', user.id).maybeSingle()
