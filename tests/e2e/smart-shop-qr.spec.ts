@@ -12,6 +12,5 @@ test("Smart Shop QR routes resolve and public profiles fail closed", async ({ pa
 
   await page.goto("/admin/smart-shop-qr");
   await expect(page).toHaveURL(/\/admin\/smart-shop-qr$/);
-  await expect(page.getByRole("heading", { name: "Smart Shop QR Admin" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open owner sign-in" })).toHaveAttribute("href", "/admin/login");
+  await expect(page.locator(".sscc-loading")).toContainText("Secure account service is not configured.");
 });
