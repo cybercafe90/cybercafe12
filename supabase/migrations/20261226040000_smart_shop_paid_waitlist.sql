@@ -61,8 +61,15 @@ as $function$
   select pg_catalog.jsonb_build_object(
     'plan_code', case
       when p.plan_code in ('basic','starter','pro','business')
-        and p.plan_expires_at > pg_catalog.now() then p.plan_code
-      when p.plan_code in ('basic','starter','pro','business') then 'expired'
+        and p.plan_expires_at > pg_catalog.now()
+        and exists (
+          select 1 from public.shop_subscriptions s
+          where s.shop_id = p.id and s.plan_code = p.plan_code
+            and s.status = 'active' and s.starts_at <= pg_catalog.now()
+            and s.ends_at > pg_catalog.now()
+        ) then p.plan_code
+      when p.plan_code in ('basic','starter','pro','business')
+        and (p.plan_expires_at is null or p.plan_expires_at <= pg_catalog.now()) then 'expired'
       else 'pending'
     end,
     'plan_active', p.plan_code in ('basic','starter','pro','business')
