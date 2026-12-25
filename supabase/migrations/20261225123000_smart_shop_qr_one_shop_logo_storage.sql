@@ -17,13 +17,10 @@ set search_path = ''
 as $function$
 begin
   if tg_op = 'INSERT' then
-    if new.owner_id is distinct from auth.uid() and not private.is_owner() then
-      raise exception 'Shop owner identity is invalid' using errcode = '42501';
-    end if;
     if new.logo_path is null or length(trim(new.logo_path)) = 0 then
       raise exception 'A shop logo is required' using errcode = '23514';
     end if;
-    if not private.is_owner() then
+    if auth.uid() is not null and not private.is_owner() then
       new.owner_id := auth.uid();
       new.plan_code := 'free';
       new.status := 'active';
@@ -36,7 +33,7 @@ begin
     if new.logo_path is null or length(trim(new.logo_path)) = 0 then
       raise exception 'A shop logo is required' using errcode = '23514';
     end if;
-    if not private.is_owner() and (
+    if auth.uid() is not null and not private.is_owner() and (
       new.owner_id is distinct from old.owner_id
       or new.plan_code is distinct from old.plan_code
       or new.status is distinct from old.status
@@ -50,6 +47,9 @@ begin
   return new;
 end;
 $function$;
+
+revoke all on function private.enforce_shop_profile_identity() from public, anon, authenticated;
+grant execute on function private.enforce_shop_profile_identity() to authenticated, service_role;
 
 drop trigger if exists shop_profiles_identity_guard on public.shop_profiles;
 create trigger shop_profiles_identity_guard
