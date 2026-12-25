@@ -10,7 +10,7 @@ values
   ('starter', 'Starter', 49900, 365, '{"analytics":true,"analytics_days":30,"qr_styles":2,"svg_downloads":true,"print_exports":true,"description":"Everything in Basic plus 30-day privacy-friendly scan analytics"}'::jsonb, true),
   ('pro', 'Pro', 99900, 365, '{"analytics":true,"analytics_days":365,"qr_styles":2,"svg_downloads":true,"print_exports":true,"priority_support":true,"description":"Everything in Starter plus 12-month scan history and priority support"}'::jsonb, true),
   ('business', 'Business', 199900, 365, '{"analytics":true,"analytics_days":365,"qr_styles":2,"svg_downloads":true,"print_exports":true,"priority_support":true,"assisted_setup":true,"description":"Everything in Pro plus priority business support and assisted setup"}'::jsonb, true),
-  ('service_monthly', 'Monthly Servicing', 9900, 30, '{"service_addon":true,"description":"Optional monthly profile updates, QR design assistance, photo/promotional updates, basic support and a monthly scan report"}'::jsonb, true)
+  ('service_monthly', 'Monthly Servicing', 9900, 30, '{"service_addon":true,"description":"Optional monthly shop profile and contact updates, QR design assistance, promotional copy updates and basic support"}'::jsonb, true)
 on conflict (code) do update set
   name = excluded.name,
   price_paise = excluded.price_paise,
@@ -185,7 +185,7 @@ as $function$
     'service_addon_expires_at', p.service_addon_expires_at,
     'service_active', exists (
       select 1 from public.shop_service_subscriptions s
-      where s.shop_id = p.id and s.status = 'active' and s.ends_at > now()
+      where s.shop_id = p.id and s.status = 'active' and s.starts_at <= now() and s.ends_at > now()
     )
   )
   from public.shop_profiles p
