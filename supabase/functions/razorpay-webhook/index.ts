@@ -72,6 +72,39 @@ Deno.serve(async (request) => {
         .eq('razorpay_order_id', orderId).maybeSingle()
       if (lookupError) throw lookupError
       if (!paymentOrder) {
+        const { data: shopOrder, error: shopOrderLookupError } = await admin.from('shop_payment_orders')
+          .select('id, purchase_type, plan_code, amount_paise, currency, status')
+          .eq('provider_order_id', orderId).maybeSingle()
+        if (shopOrderLookupError) throw shopOrderLookupError
+        if (shopOrder) {
+          if (Number(entity.amount) !== shopOrder.amount_paise || entity.currency !== shopOrder.currency || entity.currency !== 'INR') {
+            await admin.from('razorpay_webhook_events').update({
+              processed: true,
+              metadata: { order_id: orderId, shop_payment_order_id: shopOrder.id, rejected: 'Smart Shop amount or currency mismatch.' },
+            }).eq('event_id', eventId)
+            return response(request, { received: true, processed: false }, 200)
+          }
+          const { data: activation, error: activationError } = await admin.rpc('activate_shop_payment', {
+            p_provider_order_id: orderId,
+            p_provider_payment_id: paymentId,
+            p_amount_paise: Number(entity.amount),
+            p_currency: entity.currency,
+          })
+          if (activationError) throw activationError
+          const activated = activation?.activated === true
+          await admin.from('razorpay_webhook_events').update({
+            processed: true,
+            metadata: {
+              order_id: orderId,
+              shop_payment_order_id: shopOrder.id,
+              purchase_type: shopOrder.purchase_type,
+              plan_code: shopOrder.plan_code,
+              activated,
+              activation_reason: activation?.reason ?? null,
+            },
+          }).eq('event_id', eventId)
+          return response(request, { received: true, processed: activated, smart_shop_order: shopOrder.id }, 200)
+        }
         const { data: instantOrder, error: instantLookupError } = await admin.from('instant_api_orders')
           .select('id, customer_price, status, razorpay_order_id')
           .eq('razorpay_order_id', orderId).maybeSingle()
