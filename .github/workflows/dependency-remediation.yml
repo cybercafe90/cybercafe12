@@ -1,0 +1,33 @@
+name: Temporary dependency lock remediation
+on:
+  push:
+    branches:
+      - feature/admin-manual-api-processor
+    paths:
+      - package.json
+      - .github/workflows/dependency-remediation.yml
+permissions:
+  contents: write
+jobs:
+  remediate:
+    if: github.event.head_commit.message != 'ci: remediate dependency lock'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/admin-manual-api-processor
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: npm audit fix --package-lock-only
+      - run: npm ci
+      - run: npm audit
+      - name: Commit lockfile remediation
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git diff --cached --quiet || git commit -m "ci: remediate dependency lock"
+          git push origin HEAD:feature/admin-manual-api-processor
