@@ -60,10 +60,11 @@ async function hmacHex(secret: string, value: string) {
 }
 
 function getClientIp(request: Request) {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  const direct = request.headers.get('cf-connecting-ip')?.trim()
+  // Prefer proxy-supplied client IP headers; never trust the client-controlled
+  // left-most x-forwarded-for value as the primary visitor identifier.
+  const ip = request.headers.get('cf-connecting-ip')?.trim()
     || request.headers.get('x-real-ip')?.trim()
-  const ip = forwarded || direct || ''
+    || ''
   if (!ip || ip.length > 64 || /[^0-9a-fA-F:.]/.test(ip)) return null
   return ip
 }
