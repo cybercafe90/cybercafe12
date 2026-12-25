@@ -11,6 +11,16 @@ type Plan = {
   features: Record<string, unknown>;
 };
 
+type PaymentRecord = {
+  plan_code: string;
+  purchase_type: "plan" | "service_addon";
+  amount_paise: number;
+  status: "pending" | "paid" | "failed" | "refunded";
+  created_at: string;
+  paid_at: string | null;
+  provider_payment_id: string | null;
+};
+
 type CheckoutOrder = {
   orderId: string;
   amount: number;
@@ -66,6 +76,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   onEntitlementChange?: (planCode: string) => void;
 }) {
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [activePlan, setActivePlan] = useState(planCode);
@@ -77,9 +88,12 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
-    const [{ data: entitlement }, { data: rows }] = await Promise.all([
+    const [{ data: entitlement }, { data: rows }, { data: paymentRows }] = await Promise.all([
       supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
       supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
+      supabase.from("shop_payment_orders")
+        .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
+        .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
     ]);
     if (entitlement) {
       setActivePlan(entitlement.plan_code ?? "free");
@@ -90,6 +104,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       setServiceActive(entitlement.service_active === true);
     }
     if (rows) setPlans(rows as Plan[]);
+    if (paymentRows) setPayments(paymentRows as PaymentRecord[]);
   }, [shopId, onEntitlementChange]);
 
   useEffect(() => {
@@ -200,6 +215,19 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         </button>
       </div>
       {serviceActive && <a className="smartplans-service-link" href={`https://wa.me/917006865909?text=${encodeURIComponent("Hello BABA'S CYBER CAFE, my Smart Shop QR monthly servicing is active. Please help me with a shop update.")}`} target="_blank" rel="noreferrer">Request a service update on WhatsApp</a>}
+    </div>}
+    {payments.length > 0 && <div className="smartplans-history">
+      <h3>Recent payments</h3>
+      <div className="smartplans-history-list">
+        {payments.map((payment, index) => {
+          const title = payment.purchase_type === "service_addon" ? "Monthly servicing" : plans.find(plan => plan.code === payment.plan_code)?.name ?? payment.plan_code;
+          const date = payment.paid_at ?? payment.created_at;
+          return <div className="smartplans-history-row" key={`${payment.plan_code}-${payment.created_at}-${index}`}>
+            <div><b>{title}</b><small>{new Date(date).toLocaleString("en-IN")}</small>{payment.provider_payment_id && <small>Payment ID: {payment.provider_payment_id.slice(-8)}</small>}</div>
+            <div><b>{rupees(payment.amount_paise)}</b><span className={`smartplans-status smartplans-status-${payment.status}`}>{payment.status === "paid" ? "Paid" : payment.status === "pending" ? "Awaiting confirmation" : payment.status}</span></div>
+          </div>;
+        })}
+      </div>
     </div>}
     {notice && <div className="smartplans-notice" role="status">{notice}{lastOrder && <button type="button" onClick={()=>void checkStatus()} disabled={busy === "refresh"}>{busy === "refresh" ? "Checking…" : "Check payment status"}</button>}</div>}
     <p className="smartplans-footnote">Secure Razorpay checkout · INR · No UPI PIN is requested here. Plan activation occurs only after the payment is verified by the server. Servicing is separate, prepaid for 30 days, does not auto-renew, and never affects your permanent shop QR.</p>
