@@ -371,7 +371,7 @@ Deno.serve(async (request: Request) => {
     const admin = client();
     if (action !== "process_webhook") {
       const identifier = action === "create_order" && typeof body.serviceSlug === "string" ? body.serviceSlug : "public";
-      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : action === "retrieve_order" ? 40 : 60;
+      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : action === "retrieve_order" ? 40 : action === "admin_execute" ? 3 : 60;
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
