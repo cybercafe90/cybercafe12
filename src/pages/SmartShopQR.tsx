@@ -1,0 +1,330 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft, ArrowUpRight, BadgeCheck, Camera, Check, Copy, Download,
+  ExternalLink, Facebook, Instagram, LoaderCircle, LogIn, LogOut, MapPin,
+  MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload, UserRound,
+} from "lucide-react";
+import { supabase } from "../lib/supabase";
+import "../smart-qr.css";
+
+type Shop = {
+  id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
+  phone: string; email: string | null; category: string; description: string;
+  address: string; logo_path: string; facebook_url: string | null;
+  instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
+  plan_code: string; status: string; is_published: boolean;
+};
+
+type ShopForm = {
+  shop_name: string; owner_name: string; phone: string; email: string;
+  category: string; description: string; address: string; facebook_url: string;
+  instagram_url: string; whatsapp_number: string; upi_id: string;
+};
+
+const emptyForm: ShopForm = {
+  shop_name: "", owner_name: "", phone: "", email: "", category: "Grocery",
+  description: "", address: "", facebook_url: "", instagram_url: "",
+  whatsapp_number: "", upi_id: "",
+};
+const categories = ["Grocery", "Medical", "Clothing", "Electronics", "Restaurant", "Handloom", "Salon", "Other"];
+const origin = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
+const shopUrl = (slug: string) => `${origin}/shop/${encodeURIComponent(slug)}`;
+const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=720x720&ecc=H&qzone=3&format=png&data=${encodeURIComponent(shopUrl(slug))}`;
+
+function cleanPhone(value: string) { return value.replace(/[^0-9]/g, ""); }
+function slugify(value: string) {
+  return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 62);
+}
+function validHttpUrl(value: string) {
+  if (!value.trim()) return true;
+  try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:"; }
+  catch { return false; }
+}
+function logoUrl(path: string) {
+  if (!supabase || !path) return "";
+  return supabase.storage.from("shop-logos").getPublicUrl(path).data.publicUrl;
+}
+function useShopSession() {
+  const [userId, setUserId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return; }
+    let live = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (live) { setUserId(data.user?.id ?? null); setLoading(false); }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (live) setUserId(session?.user.id ?? null);
+    });
+    return () => { live = false; listener.subscription.unsubscribe(); };
+  }, []);
+  return { userId, loading };
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <main className="smartqr-shell"><div className="smartqr-header">
+    <Link className="smartqr-brand" to="/"><span className="smartqr-brand-mark"><QrCode size={22}/></span>
+      <span><b>BABA'S SMART SHOP QR</b><small>YOUR TRUST, OUR SERVICE.</small></span></Link>
+    <Link className="smartqr-back" to="/"><ArrowLeft size={15}/> Main portal</Link>
+  </div><div className="smartqr-shell-content">{children}</div>
+  <footer className="smartqr-footer">BABA'S SMART SHOP QR · Powered by BABA'S CYBER CAFE · Srinagar, J&amp;K</footer></main>;
+}
+
+function AuthPanel({ onDone }: { onDone: () => void }) {
+  const [mode, setMode] = useState<"register" | "login">("register");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return setNotice("Secure account service is not configured. Please contact support.");
+    setBusy(true); setNotice("");
+    try {
+      if (mode === "register") {
+        const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+        if (error) throw error;
+        if (data.session) onDone();
+        else setNotice("Account created. Check your email for the verification link, then sign in here.");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        if (error) throw error;
+        onDone();
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Unable to complete account request.");
+    } finally { setBusy(false); }
+  }
+  return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
+    <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
+    <h1>{mode === "register" ? "Create your shop account" : "Welcome back"}</h1>
+    <p>One account can register one shop. Your email and password secure your shop dashboard.</p>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
+      <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+      {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+      <button className="smartqr-primary" disabled={busy || !supabase}>{busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>} {mode === "register" ? "Create account" : "Sign in"}</button>
+    </form>
+    <div className="smartqr-auth-links"><button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");}}>
+      {mode === "register" ? "Already registered? Sign in" : "New shop owner? Create account"}
+    </button></div>
+    <p className="smartqr-privacy-note">Do not enter Aadhaar, PAN, bank passwords or UPI PIN. We never ask for your UPI PIN.</p>
+  </section></div>;
+}
+
+function Registration({ userId, onCreated }: { userId: string; onCreated: (shop: Shop) => void }) {
+  const [form, setForm] = useState<ShopForm>(emptyForm);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const set = (key: keyof ShopForm, value: string) => setForm(old => ({...old,[key]:value}));
+  useEffect(() => {
+    if (!file) { setPreview(""); return; }
+    const url = URL.createObjectURL(file); setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (!file) return setNotice("Upload your shop logo to continue. A logo is mandatory.");
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 2*1024*1024)
+      return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
+    if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,"")))
+      return setNotice("Enter a valid phone number with country code if needed.");
+    if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number)))
+      return setNotice("WhatsApp number must contain 10–15 digits.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url))
+      return setNotice("Social links must be valid http or https URLs.");
+    if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id))
+      return setNotice("Enter a valid UPI ID, or leave it blank.");
+    setBusy(true); setNotice("");
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const path = `${userId}/${crypto.randomUUID()}.${extension}`;
+    try {
+      const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) throw new Error("This account already has a registered shop. Sign in to manage it.");
+      const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      const { data, error } = await supabase.from("shop_profiles").insert({
+        owner_id: userId, shop_name: form.shop_name.trim(), slug: slugify(form.shop_name) + "-" + userId.slice(0,6),
+        owner_name: form.owner_name.trim(), phone: form.phone.replace(/[\s()-]/g,""),
+        email: form.email.trim() || null, category: form.category, description: form.description.trim(),
+        address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
+        instagram_url: form.instagram_url.trim() || null,
+        whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
+        upi_id: form.upi_id.trim() || null, plan_code: "free",
+      }).select("*").single();
+      if (error) throw error;
+      onCreated(data as Shop);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Shop registration failed. Please try again.");
+    } finally { setBusy(false); }
+  }
+
+  return <><section className="smartqr-hero">
+    <span className="smartqr-eyebrow">FREE DIGITAL SHOP PROFILE</span>
+    <h1>Give your shop a smart digital identity.</h1>
+    <p>Register once, add your shop details and share one QR code with customers. Your shop link stays stable when you update your profile.</p>
+    <div className="smartqr-trust"><span><ShieldCheck size={15}/> Secure owner account</span><span><QrCode size={15}/> Two QR styles</span><span><Store size={15}/> One shop per account</span></div>
+  </section>
+  <div className="smartqr-content-grid"><section className="smartqr-form-card">
+    <div className="smartqr-card-heading"><span className="smartqr-step">01</span><div><h2>Shop information</h2><p>Fields marked * are required.</p></div></div>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>Shop name *<input required minLength={2} maxLength={100} value={form.shop_name} onChange={e=>set("shop_name",e.target.value)} placeholder="Your shop or business name"/></label>
+      <div className="smartqr-two-col">
+        <label>Owner full name *<input required minLength={2} maxLength={100} value={form.owner_name} onChange={e=>set("owner_name",e.target.value)} placeholder="Full name"/></label>
+        <label>Business phone *<input required type="tel" value={form.phone} onChange={e=>set("phone",e.target.value)} placeholder="+91 98765 43210"/></label>
+      </div>
+      <div className="smartqr-two-col">
+        <label>Contact email<input type="email" value={form.email} onChange={e=>set("email",e.target.value)} placeholder="Optional public email"/></label>
+        <label>Business category *<select required value={form.category} onChange={e=>set("category",e.target.value)}>{categories.map(v=><option key={v}>{v}</option>)}</select></label>
+      </div>
+      <label>Shop address<textarea rows={2} maxLength={300} value={form.address} onChange={e=>set("address",e.target.value)} placeholder="Street, area, city, district"/></label>
+      <label>Short description<textarea rows={3} maxLength={600} value={form.description} onChange={e=>set("description",e.target.value)} placeholder="What does your shop offer?"/></label>
+      <div className="smartqr-card-heading"><span className="smartqr-step">02</span><div><h2>Shop logo <b className="required-mark">*</b></h2><p>Mandatory · JPG, PNG or WebP · Maximum 2 MB</p></div></div>
+      <label className="smartqr-upload"><input type="file" accept="image/jpeg,image/png,image/webp" required onChange={e=>setFile(e.target.files?.[0] ?? null)}/><span><Upload size={20}/> {file ? file.name : "Choose your shop logo"}</span></label>
+      {preview && <div className="smartqr-logo-preview"><img src={preview} alt="Shop logo preview"/><span>Logo preview</span></div>}
+      <div className="smartqr-card-heading"><span className="smartqr-step">03</span><div><h2>Customer contact &amp; links</h2><p>Only details you provide are shown publicly.</p></div></div>
+      <div className="smartqr-two-col">
+        <label>WhatsApp number<input type="tel" value={form.whatsapp_number} onChange={e=>set("whatsapp_number",e.target.value)} placeholder="91XXXXXXXXXX"/></label>
+        <label>UPI ID<input value={form.upi_id} onChange={e=>set("upi_id",e.target.value)} placeholder="name@bank"/></label>
+      </div>
+      <label>Facebook profile/page URL<input type="url" value={form.facebook_url} onChange={e=>set("facebook_url",e.target.value)} placeholder="https://facebook.com/yourshop"/></label>
+      <label>Instagram profile URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
+      <label className="smartqr-consent"><input type="checkbox" required/><span>I confirm that I own or am authorised to represent this shop, and I agree that the details and logo I submit will be displayed on my public shop page.</span></label>
+      {notice && <div className="smartqr-notice" role="alert">{notice}</div>}
+      <button className="smartqr-primary" type="submit" disabled={busy || !file}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Create my shop QR</button>
+    </form>
+  </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><QrCode size={24}/></span><h3>What you get</h3><ul><li>Public digital shop profile</li><li>Shop logo and contact buttons</li><li>WhatsApp, Facebook and Instagram links</li><li>UPI payment link (payment is not verified by QR)</li><li>Two branded QR download styles</li><li>One shop registration per account</li></ul><p className="smartqr-privacy-note">Your shop starts on the Free plan. No paid plan or payment is required to register.</p></aside></div></>;
+}
+
+function QRPreview({ shop }: { shop: Shop }) {
+  const url = shopUrl(shop.slug);
+  const image = qrUrl(shop.slug);
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(()=>setCopied(false),1800); }
+    catch { setCopied(false); }
+  }
+  return <section className="smartqr-resource-grid">
+    <article className="smartqr-form-card"><h2>Logo-centred QR</h2><p>High error-correction QR with your shop logo in the centre. Test with another phone before printing.</p>
+      <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/><img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/></div>
+      <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open QR image</a>
+    </article>
+    <article className="smartqr-form-card"><h2>Premium branded QR</h2><p>Clean QR on a branded print card with shop name and service identity.</p>
+      <div className="smartqr-premium-qr"><div><img src={image} alt={`Premium QR code for ${shop.shop_name}`}/></div><b>{shop.shop_name}</b><small>SCAN TO VIEW OUR SHOP</small></div>
+      <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open QR image</a>
+    </article>
+    <div className="smartqr-form-card smartqr-link-card"><h3>Your permanent shop link</h3><code>{url}</code><div className="smartqr-resource-actions">
+      <button className="smartqr-outline" type="button" onClick={copy}><Copy size={15}/>{copied ? "Copied" : "Copy link"}</button>
+      <a className="smartqr-outline" href={image} download={`${shop.slug}-qr.png`}><Download size={15}/> Download QR PNG</a>
+      <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print / Save PDF</button>
+    </div></div>
+  </section>;
+}
+
+function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: Shop) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [form, setForm] = useState<ShopForm>({
+    shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
+    category:shop.category, description:shop.description, address:shop.address,
+    facebook_url:shop.facebook_url ?? "", instagram_url:shop.instagram_url ?? "",
+    whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "",
+  });
+  const url = shopUrl(shop.slug);
+  async function save(event: FormEvent) {
+    event.preventDefault(); if (!supabase) return;
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Enter valid social links.");
+    setBusy(true); setNotice("");
+    const { data, error } = await supabase.from("shop_profiles").update({
+      shop_name:form.shop_name.trim(), owner_name:form.owner_name.trim(), phone:form.phone.replace(/[\s()-]/g,""),
+      email:form.email.trim() || null, category:form.category, description:form.description.trim(),
+      address:form.address.trim(), facebook_url:form.facebook_url.trim() || null,
+      instagram_url:form.instagram_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
+      upi_id:form.upi_id.trim() || null,
+    }).eq("id",shop.id).select("*").single();
+    setBusy(false);
+    if (error) setNotice(error.message); else { onShopUpdated(data as Shop); setEditing(false); setNotice("Shop details saved."); }
+  }
+  async function logout() { await supabase?.auth.signOut(); }
+  return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
+    <div className="smartqr-status-row"><span>Plan: <b>Free</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
+    <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>FREE</b></div><div><small>QR styles</small><b>02</b></div><div><small>Shop status</small><b>Active</b></div></div>
+    <div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+      <div className="smartqr-profile-row"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
+      <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
+      <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
+      {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
+        {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
+        {notice && <div className="smartqr-notice" role="status">{notice}</div>}<button className="smartqr-primary" disabled={busy}>{busy ? "Saving…" : <><Save size={16}/> Save changes</>}</button>
+      </form>}
+    </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><ShieldCheck size={24}/></span><h3>Account &amp; security</h3><ul><li>One shop linked to this account</li><li>Shop ID and QR link remain stable</li><li>Public details are editable anytime</li><li>Plan and publication status are protected</li></ul><p className="smartqr-privacy-note">Need help? Contact support@babacybercafe.in</p></aside></div>
+    <QRPreview shop={shop}/>
+  </>;
+}
+
+function PublicShop({ slug }: { slug: string }) {
+  const [shop, setShop] = useState<Record<string, any> | null>(null);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let live = true;
+    if (!supabase) { setLoading(false); return; }
+    void supabase.rpc("get_public_shop_profile", { p_slug: slug }).then(({data,error}) => {
+      if (!live) return;
+      setShop(!error && data ? data as Record<string, any> : null); setLoading(false);
+    });
+    return () => { live = false; };
+  }, [slug]);
+  if (loading) return <Shell><div className="smartqr-empty">Loading shop profile…</div></Shell>;
+  if (!shop) return <Shell><div className="smartqr-public-card"><h1>Shop not found</h1><p>This shop link may be unavailable or the shop is not currently published.</p><Link className="smartqr-primary" to="/">Visit BABA'S CYBER CAFE</Link></div></Shell>;
+  const logo = logoUrl(String(shop.logo_path ?? ""));
+  const whatsapp = String(shop.whatsapp_number ?? "").replace(/\D/g,"");
+  const phone = String(shop.phone ?? "").replace(/[^+\d]/g,"");
+  const upi = String(shop.upi_id ?? "");
+  const maps = shop.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(String(shop.address))}` : "";
+  return <Shell><article className="smartqr-public-card">
+    {logo && <img className="smartqr-shop-logo" src={logo} alt={`${shop.shop_name} logo`}/>}
+    <span className="smartqr-category">{shop.category}</span><h1>{shop.shop_name}</h1>
+    {shop.description && <p>{shop.description}</p>}
+    {shop.address && <p className="smartqr-public-address"><MapPin size={16}/>{shop.address}</p>}
+    <div className="smartqr-public-actions">
+      {phone && <a href={`tel:${phone}`}><Phone size={17}/> Call shop</a>}
+      {whatsapp && <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer"><MessageCircle size={17}/> WhatsApp</a>}
+      {upi && <a href={`upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(String(shop.shop_name))}`}><QrCode size={17}/> Pay by UPI</a>}
+      {maps && <a href={maps} target="_blank" rel="noreferrer"><MapPin size={17}/> Directions</a>}
+    </div>
+    <div>{shop.facebook_url && <a className="smartqr-social-link" href={shop.facebook_url} target="_blank" rel="noreferrer"><Facebook size={15}/> Facebook</a>}
+      {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}</div>
+    <small>Digital shop profile · BABA'S SMART SHOP QR</small>
+  </article></Shell>;
+}
+
+export default function SmartShopQR() {
+  const { slug } = useParams();
+  const navigate = useNavigate();
+  const { userId, loading } = useShopSession();
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [authRefresh, setAuthRefresh] = useState(0);
+  useEffect(() => {
+    if (!userId || !supabase) { setShop(null); setChecking(false); return; }
+    let live = true; setChecking(true);
+    void supabase.from("shop_profiles").select("*").eq("owner_id",userId).maybeSingle().then(({data})=>{
+      if (live) { setShop(data as Shop | null); setChecking(false); }
+    });
+    return ()=>{live=false;};
+  },[userId,authRefresh]);
+  if (slug) return <PublicShop slug={slug}/>;
+  if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
+  return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
+    : !userId ? <AuthPanel onDone={()=>setAuthRefresh(v=>v+1)}/>
+    : shop ? <Dashboard shop={shop} onShopUpdated={setShop}/>
+    : <Registration userId={userId} onCreated={created=>{setShop(created);navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
+}
