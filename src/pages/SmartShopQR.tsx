@@ -301,8 +301,11 @@ function AnalyticsPanel({ shopId }: { shopId: string }) {
 
 function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: Shop) => void }) {
   const [editing, setEditing] = useState(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const logoPreview = useMemo(() => logoFile ? URL.createObjectURL(logoFile) : "", [logoFile]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [form, setForm] = useState<ShopForm>({
     shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
     category:shop.category, description:shop.description, address:shop.address,
@@ -316,16 +319,33 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
     if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Enter valid social links.");
+    if (logoFile && (!["image/jpeg","image/png","image/webp"].includes(logoFile.type) || logoFile.size > 2*1024*1024))
+      return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
+    if (logoFile && !(await hasValidImageSignature(logoFile)))
+      return setNotice("The selected file does not match its image format.");
     setBusy(true); setNotice("");
-    const { data, error } = await supabase.from("shop_profiles").update({
-      shop_name:form.shop_name.trim(), owner_name:form.owner_name.trim(), phone:form.phone.replace(/[\s()-]/g,""),
-      email:form.email.trim() || null, category:form.category, description:form.description.trim(),
-      address:form.address.trim(), facebook_url:form.facebook_url.trim() || null,
-      instagram_url:form.instagram_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
-      upi_id:form.upi_id.trim() || null,
-    }).eq("id",shop.id).select("*").single();
-    setBusy(false);
-    if (error) setNotice(error.message); else { onShopUpdated(data as Shop); setEditing(false); setNotice("Shop details saved."); }
+    let uploadedLogoPath: string | null = null;
+    try {
+      if (logoFile) {
+        const extension = logoFile.type === "image/png" ? "png" : logoFile.type === "image/webp" ? "webp" : "jpg";
+        uploadedLogoPath = `${shop.owner_id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("shop-logos").upload(uploadedLogoPath, logoFile, { contentType: logoFile.type, upsert: false });
+        if (uploadError) throw uploadError;
+      }
+      const { data, error } = await supabase.from("shop_profiles").update({
+        shop_name:form.shop_name.trim(), owner_name:form.owner_name.trim(), phone:form.phone.replace(/[\s()-]/g,""),
+        email:form.email.trim() || null, category:form.category, description:form.description.trim(),
+        address:form.address.trim(), facebook_url:form.facebook_url.trim() || null,
+        instagram_url:form.instagram_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
+        upi_id:form.upi_id.trim() || null, ...(uploadedLogoPath ? { logo_path: uploadedLogoPath } : {}),
+      }).eq("id",shop.id).select("*").single();
+      if (error) throw error;
+      if (uploadedLogoPath && shop.logo_path) await supabase.storage.from("shop-logos").remove([shop.logo_path]);
+      onShopUpdated(data as Shop); setLogoFile(null); setEditing(false); setNotice("Shop details saved.");
+    } catch (error) {
+      if (uploadedLogoPath) await supabase.storage.from("shop-logos").remove([uploadedLogoPath]);
+      setNotice(error instanceof Error ? error.message : "Could not save shop details.");
+    } finally { setBusy(false); }
   }
   async function logout() { await supabase?.auth.signOut(); }
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
@@ -336,6 +356,8 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
       {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
+        <label>Replace shop logo · JPG/PNG/WebP · Max 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setLogoFile(e.target.files?.[0] ?? null)}/></label>
+        {logoPreview && <div className="smartqr-logo-preview"><img src={logoPreview} alt="New shop logo preview"/><span>New logo preview</span></div>}
         {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
         {notice && <div className="smartqr-notice" role="status">{notice}</div>}<button className="smartqr-primary" disabled={busy}>{busy ? "Saving…" : <><Save size={16}/> Save changes</>}</button>
       </form>}
