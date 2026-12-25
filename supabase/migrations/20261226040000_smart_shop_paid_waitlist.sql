@@ -138,10 +138,10 @@ begin
 
   if new.plan_code is distinct from old.plan_code
      or new.plan_expires_at is distinct from old.plan_expires_at
-     or new.is_published is distinct from old.is_published
-     or new.status is distinct from old.status
-     or new.service_addon_expires_at is distinct from old.service_addon_expires_at then
-    raise exception 'Plan and publication changes require verified payment or administrator action'
+     or new.service_addon_expires_at is distinct from old.service_addon_expires_at
+     or (new.is_published is distinct from old.is_published and new.is_published is true)
+     or (new.status is distinct from old.status and new.status not in ('suspended', 'archived')) then
+    raise exception 'Paid activation and publication require verified payment'
       using errcode = '42501';
   end if;
   return new;
@@ -253,3 +253,8 @@ end;
 $function$;
 
 -- Expired plans are not publicly resolvable even before the next maintenance job runs.
+
+
+-- Only the server-side Razorpay webhook (service_role) may activate a paid plan.
+revoke all on function public.activate_shop_payment(text, text, integer, text) from public, anon, authenticated;
+grant execute on function public.activate_shop_payment(text, text, integer, text) to service_role;
