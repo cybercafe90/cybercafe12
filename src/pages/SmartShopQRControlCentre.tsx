@@ -126,9 +126,10 @@ export default function SmartShopQRControlCentre() {
   // Owner-only live refresh for shop profile changes.
   useEffect(() => {
     if (!supabase || !userId || !authorized) return;
+    const client = supabase;
     let refreshTimer: number | undefined;
     let disposed = false;
-    const channel = supabase
+    const channel = client
       .channel("smart-shop-admin-shop-profiles")
       .on("postgres_changes", { event: "*", schema: "public", table: "shop_profiles" }, () => {
         if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
@@ -145,7 +146,7 @@ export default function SmartShopQRControlCentre() {
     return () => {
       disposed = true;
       if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
-      void supabase.removeChannel(channel);
+      void client.removeChannel(channel);
     };
   }, [userId, authorized, load]);
 
