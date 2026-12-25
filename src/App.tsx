@@ -466,6 +466,20 @@ function HomePage() {
         <div className="cyber-hero-bottom"><span>YOUR LOCAL DIGITAL SERVICE DESK</span><span>ASSISTANCE · DOCUMENTS · APPLICATION TRACKING</span></div>
       </section>
 
+      <section className="smart-shop-home-cta" aria-labelledby="smart-shop-home-title">
+        <div className="smart-shop-home-icon" aria-hidden="true"><Building2 size={34}/><span>QR</span></div>
+        <div className="smart-shop-home-copy">
+          <span className="smart-shop-home-eyebrow">FOR SHOP OWNERS · BABA'S SMART SHOP QR</span>
+          <h2 id="smart-shop-home-title">Register your shop. <em>Get digitalized.</em></h2>
+          <p>Give your business a digital identity with a shareable QR profile. Let customers find your shop, call or WhatsApp you, view your location and connect with your business online.</p>
+          <div className="smart-shop-home-benefits"><span><Check size={14}/> Your own digital shop profile</span><span><Check size={14}/> Shareable QR code</span><span><Check size={14}/> Easy customer access</span></div>
+        </div>
+        <div className="smart-shop-home-action">
+          <Link className="cyber-button cyber-button-primary" to="/smart-shop-qr">Register Your Shop <ArrowRight size={17}/></Link>
+          <small>Choose a plan and create your digital shop profile.</small>
+        </div>
+      </section>
+
       <section className="customer-shortcuts" aria-label="Quick customer actions">
         <a className="customer-shortcut shortcut-whatsapp" href={`https://wa.me/${settings.contact.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Hi, I need help from BABA'S CYBER CAFE.")}`} target="_blank" rel="noreferrer"><MessageCircle/><span>WhatsApp</span><small>واٹس ایپ</small></a>
         <a className="customer-shortcut shortcut-call" href={`tel:${settings.contact.phone.replace(/[^+\d]/g, "")}`}><PhoneCall/><span>Call us</span><small>کال کریں</small></a>
