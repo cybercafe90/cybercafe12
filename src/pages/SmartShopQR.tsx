@@ -14,7 +14,7 @@ import "../smart-shop-qr-extra.css";
 type Shop = {
   id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
   phone: string; email: string | null; category: string; description: string;
-  address: string; logo_path: string; facebook_url: string | null;
+  address: string; logo_path: string | null; facebook_url: string | null;
   instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
   plan_code: string; plan_expires_at?: string | null; service_addon_expires_at?: string | null; status: string; is_published: boolean; public_display_consent: boolean;
 };
@@ -61,7 +61,7 @@ async function hasValidImageSignature(file: File) {
     || (file.type==="image/jpeg" && isJpeg)
     || (file.type==="image/webp" && isWebp);
 }
-function logoUrl(path: string) {
+function logoUrl(path: string | null) {
   if (!supabase || !path) return "";
   return supabase.storage.from("shop-logos").getPublicUrl(path).data.publicUrl;
 }
@@ -149,6 +149,7 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
 function Registration({ userId, onCreated }: { userId: string; onCreated: (shop: Shop) => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [file, setFile] = useState<File | null>(null);
+  const [publicConsent, setPublicConsent] = useState(false);
   const preview = useMemo(() => file ? URL.createObjectURL(file) : "", [file]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -160,6 +161,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
+    if (!publicConsent) return setNotice("Please confirm that your shop details may be displayed on your public shop page.");
     if (file && (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 2*1024*1024))
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
     if (file && !(await hasValidImageSignature(file)))
@@ -193,6 +195,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         instagram_url: form.instagram_url.trim() || null,
         whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id: form.upi_id.trim() || null, plan_code: "free",
+        public_display_consent: publicConsent,
       }).select("*").single();
       if (error) throw error;
       onCreated(data as Shop);
@@ -225,6 +228,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       <div className="smartqr-card-heading"><span className="smartqr-step">02</span><div><h2>Shop logo <small>(optional)</small></h2><p>Add a JPG, PNG or WebP logo up to 2 MB. You can add it later.</p></div></div>
       <label className="smartqr-upload"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] ?? null)}/><span><Upload size={20}/> {file ? file.name : "Choose a shop logo (optional)"}</span></label>
       {preview && <div className="smartqr-logo-preview"><img src={preview} alt="Shop logo preview"/><span>Logo preview</span></div>}
+      <label className="smartqr-consent-check"><input type="checkbox" checked={publicConsent} onChange={e=>setPublicConsent(e.target.checked)} required/><span>I agree that the shop name, contact details, address, selected links and uploaded logo (if any) may be shown on my public shop profile. I can hide it later.</span></label>
       <div className="smartqr-card-heading"><span className="smartqr-step">03</span><div><h2>Customer contact &amp; links</h2><p>Only details you provide are shown publicly.</p></div></div>
       <div className="smartqr-two-col">
         <label>WhatsApp number<input type="tel" value={form.whatsapp_number} onChange={e=>set("whatsapp_number",e.target.value)} placeholder="91XXXXXXXXXX"/></label>
