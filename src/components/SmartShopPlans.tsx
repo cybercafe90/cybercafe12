@@ -206,7 +206,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     </div>
     {servicePlan && <div className="smartplans-addon">
       <div><span className="smartplans-addon-label"><Clock3 size={15}/> OPTIONAL ADD-ON</span><h3>Monthly shop servicing</h3>
-        <p>Shop profile and contact edits, QR design assistance, promotional copy updates, basic support and a monthly service summary.</p>
+        <p>Shop profile and contact edits, QR design assistance, promotional copy updates and basic support.</p>
       </div>
       <div className="smartplans-addon-action"><b>{rupees(servicePlan.price_paise)}<small>/month</small></b>
         <button type="button" disabled={Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
@@ -214,6 +214,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
           {serviceActive ? "Extend servicing" : "Add servicing"}
         </button>
       </div>
+      {serviceActive && <a className="smartplans-service-link" href={`https://wa.me/917006865909?text=${encodeURIComponent("Hello BABA'S CYBER CAFE, my Smart Shop QR monthly servicing is active. Please help me with a shop update.")}`} target="_blank" rel="noreferrer">Request a service update on WhatsApp</a>}
     </div>}
     {notice && <div className="smartplans-notice" role="status">{notice}{lastOrder && <button type="button" onClick={()=>void checkStatus()} disabled={busy === "refresh"}>{busy === "refresh" ? "Checking…" : "Check payment status"}</button>}</div>}
     <p className="smartplans-footnote">Secure Razorpay checkout · INR · No UPI PIN is requested here. Plan activation occurs only after the payment is verified by the server. Servicing is separate, prepaid for 30 days, does not auto-renew, and never affects your permanent shop QR.</p>
