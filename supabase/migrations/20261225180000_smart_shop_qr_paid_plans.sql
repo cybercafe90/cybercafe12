@@ -317,5 +317,6 @@ begin
 end;
 $schedule$;
 
+revoke all on public.shop_payment_orders, public.shop_service_subscriptions from public, anon;
 grant select on public.shop_payment_orders, public.shop_service_subscriptions to authenticated;
-revoke all on public.shop_payment_orders, public.shop_service_subscriptions from anon;
+grant all on public.shop_payment_orders, public.shop_service_subscriptions to service_role;
