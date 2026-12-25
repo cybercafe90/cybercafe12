@@ -71,8 +71,9 @@ function featureLines(plan: Plan) {
   return lines;
 }
 
-export default function SmartShopPlans({ shopId, planCode, planExpiresAt, serviceExpiresAt }: {
+export default function SmartShopPlans({ shopId, planCode, planExpiresAt, serviceExpiresAt, onEntitlementChange }: {
   shopId: string; planCode: string; planExpiresAt?: string | null; serviceExpiresAt?: string | null;
+  onEntitlementChange?: (planCode: string) => void;
 }) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -91,12 +92,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     ]);
     if (entitlement) {
       setActivePlan(entitlement.plan_code ?? "free");
+      onEntitlementChange?.(entitlement.plan_code ?? "free");
       setPlanExpiry(entitlement.plan_expires_at ?? null);
       setServiceExpiry(entitlement.service_addon_expires_at ?? null);
       setServiceActive(entitlement.service_active === true);
     }
     if (rows) setPlans(rows as Plan[]);
-  }, [shopId]);
+  }, [shopId, onEntitlementChange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refresh(); }, 0);
