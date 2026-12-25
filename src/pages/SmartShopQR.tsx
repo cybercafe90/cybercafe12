@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, Copy, Download,
   ExternalLink, Facebook, Instagram, LoaderCircle, LogIn, LogOut, MapPin,
@@ -34,7 +34,9 @@ const categories = ["Grocery", "Medical", "Clothing", "Electronics", "Restaurant
 const origin = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
 const isPreviewHost = window.location.hostname.endsWith(".pages.dev");
 const shopUrl = (slug: string) => `${origin}/shop/${encodeURIComponent(slug)}`;
-const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=720x720&ecc=H&qzone=3&format=png&data=${encodeURIComponent(shopUrl(slug))}`;
+const qrTargetUrl = (slug: string) => `${shopUrl(slug)}?src=qr`;
+const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=900x900&ecc=H&qzone=4&format=png&data=${encodeURIComponent(qrTargetUrl(slug))}`;
+const svgQrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=900x900&ecc=H&qzone=4&format=svg&data=${encodeURIComponent(qrTargetUrl(slug))}`;
 
 function cleanPhone(value: string) { return value.replace(/[^0-9]/g, ""); }
 function slugify(value: string) {
@@ -211,25 +213,76 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
 function QRPreview({ shop }: { shop: Shop }) {
   const url = shopUrl(shop.slug);
   const image = qrUrl(shop.slug);
+  const vectorImage = svgQrUrl(shop.slug);
   const [copied, setCopied] = useState(false);
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); window.setTimeout(()=>setCopied(false),1800); }
     catch { setCopied(false); }
   }
   return <section className="smartqr-resource-grid">
-    <article className="smartqr-form-card"><h2>Logo-centred QR</h2><p>High error-correction QR with your shop logo in the centre. Test with another phone before printing.</p>
+    <article className="smartqr-form-card"><h2>Logo-centred QR</h2><p>High error-correction QR with your shop logo in the centre. Scan-test it before bulk printing.</p>
       <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/><img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/></div>
-      <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open QR image</a>
+      <div className="smartqr-resource-actions">
+        <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
+        <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>
+      </div>
     </article>
-    <article className="smartqr-form-card"><h2>Premium branded QR</h2><p>Clean QR on a branded print card with shop name and service identity.</p>
+    <article className="smartqr-form-card"><h2>Premium branded QR</h2><p>Branded QR artwork with your shop name and clear scan instruction.</p>
       <div className="smartqr-premium-qr"><div><img src={image} alt={`Premium QR code for ${shop.shop_name}`}/></div><b>{shop.shop_name}</b><small>SCAN TO VIEW OUR SHOP</small></div>
-      <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open QR image</a>
+      <div className="smartqr-resource-actions">
+        <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
+        <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>
+      </div>
     </article>
     <div className="smartqr-form-card smartqr-link-card"><h3>Your permanent shop link</h3><code>{url}</code><div className="smartqr-resource-actions">
       <button className="smartqr-outline" type="button" onClick={copy}><Copy size={15}/>{copied ? "Copied" : "Copy link"}</button>
-      <a className="smartqr-outline" href={image} download={`${shop.slug}-qr.png`}><Download size={15}/> Open / save QR PNG</a>
-      <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print / Save PDF</button>
+      <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><Download size={15}/> Open / save QR PNG</a>
+      <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><Download size={15}/> Open vector SVG</a>
+      <button className="smartqr-outline" type="button" onClick={()=>window.print()}><Download size={15}/> Print A4 / Save PDF</button>
     </div></div>
+    <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
+      <header><span>BABA'S SMART SHOP QR</span><small>YOUR TRUST, OUR SERVICE.</small></header>
+      <div className="smartqr-print-brand"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
+      <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/><img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/></div>
+      <h2>SCAN TO VIEW OUR SHOP</h2>
+      <p>Contact · Directions · Social links · UPI</p>
+      <code>{url}</code>
+      <footer>Powered by BABA'S CYBER CAFE · Srinagar, Jammu &amp; Kashmir</footer>
+    </section>
+  </section>;
+}
+
+type ShopAnalytics = { total: number; today: number; daily: { date: string; visits: number }[] };
+
+function AnalyticsPanel({ shopId }: { shopId: string }) {
+  const [analytics, setAnalytics] = useState<ShopAnalytics | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!supabase) return;
+    let live = true;
+    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: 30 }).then(({ data, error }) => {
+      if (!live) return;
+      if (error || !data || !Array.isArray((data as ShopAnalytics).daily)) {
+        setUnavailable(true);
+        return;
+      }
+      setAnalytics(data as ShopAnalytics);
+      setUnavailable(false);
+    });
+    return () => { live = false; };
+  }, [shopId]);
+  const maxVisits = Math.max(1, ...(analytics?.daily.map(day => day.visits) ?? [0]));
+  return <section className="smartqr-form-card smartqr-analytics">
+    <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>Last 30 days · India time</p></div></div>
+    {unavailable ? <p className="smartqr-privacy-note">Analytics will appear after the analytics migration and scan-tracking function are configured.</p>
+      : !analytics ? <p className="smartqr-privacy-note">Loading scan activity…</p>
+      : <>
+        <div className="smartqr-analytics-totals"><div><small>Estimated visits</small><b>{analytics.total.toLocaleString("en-IN")}</b></div><div><small>Today</small><b>{analytics.today.toLocaleString("en-IN")}</b></div></div>
+        <div className="smartqr-chart" role="img" aria-label="Daily estimated unique IP visits for the last 30 days">
+          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{day.date.slice(8)}</small></div>)}
+        </div>
+        <p className="smartqr-privacy-note">Approximate unique IP addresses per day. Raw IP addresses are not stored; shared networks and changing IPs can affect counts.</p>
+      </>}
   </section>;
 }
 
@@ -262,7 +315,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>Free</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>FREE</b></div><div><small>QR styles</small><b>02</b></div><div><small>Shop status</small><b>Active</b></div></div>
-    <div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+    <AnalyticsPanel shopId={shop.id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
