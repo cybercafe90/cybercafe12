@@ -8,8 +8,8 @@ type InstantService = {
   slug: string;
   name: string;
   description: string;
-  customer_price: number;
-  is_enabled: boolean;
+  customer_price: number | null;
+  is_enabled: boolean; authorization_verified?: boolean;
   is_featured?: boolean;
   sort_order?: number;
 };
@@ -39,7 +39,6 @@ export default function HomeInstantServices() {
         if (!active) return;
         const enabled = Array.isArray(response.services)
           ? response.services
-              .filter(service => service.is_enabled === true)
               .sort((a, b) => Number(b.is_featured) - Number(a.is_featured) || (a.sort_order ?? 999) - (b.sort_order ?? 999))
           : [];
         setServices(enabled);
@@ -85,21 +84,17 @@ export default function HomeInstantServices() {
       )}
       {!loading && !unavailable && featured.length > 0 && (
         <div className="home-instant-grid">
-          {featured.map(service => {
+          {featured.map((service, index) => {
             const Icon = iconFor(service.slug);
             return (
               <article className="home-instant-card" key={service.slug}>
                 <div className="home-instant-card-top">
                   <span className="home-instant-icon"><Icon size={21}/></span>
-                  {service.is_featured && <span className="home-instant-popular"><BadgeCheck size={12}/> POPULAR</span>}
+                  {service.is_featured && index < 3 && <span className="home-instant-popular"><BadgeCheck size={12}/> POPULAR</span>}
                 </div>
                 <h3>{service.name}</h3>
-                <p>{service.description}</p>
-                <div className="home-instant-price"><small>Customer price</small><strong>{formatPrice(Number(service.customer_price))}</strong></div>
-                <span className="home-instant-delivery">Get instantly after successful processing</span>
-                <Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Pay now for ${service.name} and get your result instantly`}>
-                  Pay Now <ArrowRight size={15}/>
-                </Link>
+                <p>{!service.is_enabled || !service.authorization_verified ? "This service is being prepared and is not yet available for customer checkout." : service.slug === "pan-details" ? "Check the service information and provide the required details to continue." : service.slug === "learner-licence-pdf" ? "Request a Learner Licence document lookup where this service is available." : service.description}</p>
+                {service.is_enabled && service.authorization_verified ? <><div className="home-instant-price"><small>Checkout</small><strong>Price before payment</strong></div><span className="home-instant-delivery">Digital result after successful processing</span><Link to={`/instant-services?service=${encodeURIComponent(service.slug)}`} className="home-instant-cta" aria-label={`Continue to ${service.name}`}>Continue <ArrowRight size={15}/></Link></> : <><div className="home-instant-price"><small>Service status</small><strong>Coming Soon</strong></div><span className="home-instant-delivery">Not yet available for checkout</span><span className="home-instant-cta home-instant-disabled" aria-disabled="true">Coming Soon</span></>}
               </article>
             );
           })}

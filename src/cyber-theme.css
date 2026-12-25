@@ -4,9 +4,9 @@
   --bg-surface: #0d1424;
   --bg-surface-elevated: #111927;
   --border-cyan-subtle: rgba(0, 242, 255, 0.2);
-  --border-cyan-active: #1d4ed8;
-  --accent-cyan: #1d4ed8;
-  --accent-violet: #d4af37;
+  --border-cyan-active: #00f2ff;
+  --accent-cyan: #00f2ff;
+  --accent-violet: #00f2ff;
   --accent-green: #00ff88;
   --text-heading: #ffffff;
   --text-muted: #94a3b8;
@@ -17,12 +17,12 @@
 
 html, body {
   min-height: 100%;
-  background: #f7f6f1;
-  color: #171713;
-  color-scheme: light;
+  background: #070b16;
+  color: #f4f7ff;
+  color-scheme: dark;
 }
-body { color: #171713; }
-::selection { color: #171713; background: #d3b674; }
+body { color: #f4f7ff; }
+::selection { color: #071321; background: #00f2ff; }
 
 .portal-theme {
   min-height: 100vh;

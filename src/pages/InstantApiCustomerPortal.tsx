@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { callFunction } from "../lib/supabase";
 import "./InstantApiCustomerPortal.css";
 
-type Service = { slug: string; name: string; description: string; customer_price: number; is_enabled: boolean; is_featured?: boolean; sort_order?: number };
+type Service = { slug: string; name: string; description: string; customer_price: number | null; is_enabled: boolean; authorization_verified?: boolean; is_featured?: boolean; sort_order?: number };
 type GatewayResult = { services?: Service[]; orderId?: string; retrievalToken?: string; razorpayOrderId?: string; amount?: number; currency?: string; keyId?: string; status?: string; result?: unknown; error?: string };
 declare global { interface Window { Razorpay?: new (options: Record<string, unknown>) => { open: () => void }; } }
 
@@ -38,7 +38,7 @@ export default function InstantApiCustomerPortal() {
   const [services, setServices] = useState<Service[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState("Connecting to the secure service catalogue…");
+  const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Service | null>(null);
   const [input, setInput] = useState<Record<string, string>>({});
   const [consent, setConsent] = useState(false);
@@ -60,7 +60,7 @@ export default function InstantApiCustomerPortal() {
     const requestedSlug = searchParams.get("service");
     if (!requestedSlug || loading || selected) return;
     const requestedService = services.find(item => item.slug === requestedSlug);
-    if (requestedService) openService(requestedService);
+    if (requestedService?.is_enabled && requestedService.authorization_verified) openService(requestedService);
   }, [searchParams, loading, selected, services]);
 
   useEffect(() => {
@@ -68,9 +68,9 @@ export default function InstantApiCustomerPortal() {
     callFunction<GatewayResult>("instant-api-gateway", { action: "catalog" })
       .then((response) => {
         if (!active) return;
-        const rows = Array.isArray(response.services) ? response.services.filter(item => item.is_enabled === true) : [];
+        const rows = Array.isArray(response.services) ? response.services : [];
         setServices(rows);
-        setNotice(rows.length ? "" : "No services are currently enabled. Please check again later.");
+        setNotice(rows.some(item => item.is_enabled && item.authorization_verified) ? "" : "No instant services are currently available. Services will appear as they are approved and activated.");
       })
       .catch(() => { if (active) setNotice("Secure service gateway is not connected. Checkout is temporarily unavailable."); })
       .finally(() => { if (active) setLoading(false); });
@@ -268,12 +268,12 @@ export default function InstantApiCustomerPortal() {
       <section className="iac-shell iac-content" id="instant-catalogue">
         <div className="iac-section-head"><div><span className="iac-eyebrow">SERVICE DIRECTORY</span><h2>Choose your service</h2><p>Prices are displayed before secure checkout. Submit only information you are authorised to use.</p></div><span className="iac-count">{services.length} services</span></div>
         {notice && <div className="iac-notice" role="status"><CircleHelp size={18}/><span>{notice}</span></div>}
-        {loading && <div className="iac-loading" role="status"><LoaderCircle className="iac-spin" size={18}/> Checking secure catalogue…</div>}
-        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No available services</b><span>Try another search term or check again later.</span></div>}
+        {loading && <div className="iac-loading" role="status"><LoaderCircle className="iac-spin" size={18}/> Loading service catalogue…</div>}
+        {!loading && visible.length === 0 && <div className="iac-empty"><Search size={24}/><b>No services found</b><span>Try another search term or contact our support team.</span></div>}
         <div className="iac-cards">{visible.map(service => { const Icon = iconFor(service.slug); return <article className="iac-card" key={service.slug}>
-          <div className="iac-card-top"><span className="iac-icon"><Icon size={22}/></span>{service.is_featured && <span className="iac-featured">POPULAR</span>}</div>
-          <h3>{service.name}</h3><p>{service.description}</p><div className="iac-price"><small>Customer price</small><strong>{money(Number(service.customer_price))}</strong></div>
-          <div className="iac-card-foot"><span className="iac-status"><CheckCircle2 size={14}/> Available</span><button type="button" onClick={() => openService(service)}>Continue <ArrowRight size={15}/></button></div>
+          <div className="iac-card-top"><span className="iac-icon"><Icon size={22}/></span>{service.is_featured && services.filter(item => item.is_featured).slice(0, 3).some(item => item.slug === service.slug) && <span className="iac-featured">POPULAR</span>}</div>
+          <h3>{service.name}</h3><p>{!service.is_enabled || !service.authorization_verified ? "This service is being prepared and is not yet available for customer checkout." : service.slug === "pan-details" ? "Check the service information and provide the required details to continue." : service.slug === "learner-licence-pdf" ? "Request a Learner Licence document lookup when this service becomes available." : service.description}</p>{service.is_enabled && service.authorization_verified ? <div className="iac-price"><small>Customer price</small><strong>{money(Number(service.customer_price))}</strong></div> : <div className="iac-price"><small>Service status</small><strong>Coming Soon</strong></div>}
+          <div className="iac-card-foot">{service.is_enabled && service.authorization_verified ? <><span className="iac-status"><CheckCircle2 size={14}/> Available</span><button type="button" onClick={() => openService(service)}>Continue <ArrowRight size={15}/></button></> : <><span className="iac-status iac-coming-soon">Coming Soon</span><button type="button" disabled>Coming Soon</button></>}</div>
         </article>; })}</div>
         <section className="iac-steps"><div><span className="iac-eyebrow">HOW IT WORKS</span><h2>Five clear steps</h2></div><div className="iac-step-grid">{[{n:"01",t:"Choose a service",d:"Select the service you need."},{n:"02",t:"Enter details",d:"Provide only the required information."},{n:"03",t:"Review and consent",d:"Confirm your authorised use."},{n:"04",t:"Pay securely",d:"Complete Razorpay checkout."},{n:"05",t:"Receive your result",d:"View your result securely for a limited time."}].map(step => <div className="iac-step" key={step.n}><b>{step.n}</b><strong>{step.t}</strong><span>{step.d}</span></div>)}</div></section>
         <section className="iac-privacy"><ShieldCheck size={20}/><div><b>Your information deserves care</b><p>Only submit information you are authorised to use. Never share OTPs, passwords, UPI PINs or payment PINs. This is an independent private service and is not a government website.</p></div></section>
