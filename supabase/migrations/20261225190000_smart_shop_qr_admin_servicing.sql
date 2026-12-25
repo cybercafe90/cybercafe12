@@ -42,6 +42,10 @@ create policy shop_service_requests_customer_create
   on public.shop_service_requests for insert to authenticated
   with check (
     created_by = (select auth.uid())
+    and status = 'open'
+    and priority = 'normal'
+    and assigned_to is null
+    and due_at is null
     and exists (
       select 1 from public.shop_profiles p
       where p.id = shop_id and p.owner_id = (select auth.uid())
