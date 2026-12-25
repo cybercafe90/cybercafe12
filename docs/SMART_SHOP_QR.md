@@ -43,7 +43,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 
 ## Analytics setup required before enabling
 
-1. Review and apply all four Smart Shop QR migrations (`20261225120000` through `20261225140000`) in order in an isolated Supabase environment first.
+1. Review and apply all six Smart Shop QR migrations (`20261225120000` through `20261225140000`) in order in an isolated Supabase environment first.
 2. Deploy `supabase/functions/shop-scan/index.ts` as Edge Function `shop-scan` with JWT verification disabled, as configured in `supabase/config.toml`. The function performs its own input validation and exposes no privileged read/write data.
 3. Configure Edge Function secrets in Supabase Dashboard:
    - `SHOP_ANALYTICS_HMAC_SECRET`: a random secret of at least 32 characters. Generate/store it outside source control; never commit it.
