@@ -70,6 +70,8 @@ const InstantApiAdminPortal = lazy(() => import("./pages/InstantApiAdminPortal")
 const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPortal"));
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
 const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage"));
+const SmartShopQR = lazy(() => import("./pages/SmartShopQR"));
+const SmartShopQRAdmin = lazy(() => import("./pages/SmartShopQR").then((module) => ({ default: module.SmartShopQRAdmin })));
 import "./App.css";
 import "./cyber-theme.css";
 import "./portal-experience.css";
@@ -272,6 +274,7 @@ function Header() {
         <nav className={open ? "main-nav is-open" : "main-nav"} aria-label="Main navigation">
           <NavLink to="/services" onClick={close}>Services Hub</NavLink>
           <NavLink to="/instant-services" onClick={close}>Instant Services</NavLink>
+          <NavLink to="/smart-shop-qr" onClick={close}>Smart Shop QR</NavLink>
           <NavLink to="/challan" onClick={close}>Check Challan</NavLink>
           <NavLink to="/customer/dashboard" onClick={close}>Customer Portal</NavLink>
           <NavLink to="/track" onClick={close}>Track Reference</NavLink>
@@ -304,6 +307,7 @@ function Footer() {
           <h3>Explore</h3>
           <Link to="/services">All services</Link>
           <Link to="/challan">Check traffic challan</Link>
+          <Link to="/smart-shop-qr">BABA'S SMART SHOP QR</Link>
           <Link to="/services/insurance">Insurance services</Link>
           <Link to="/insurance">Request an insurance quotation</Link>
           <Link to="/about">About us</Link>
@@ -4125,6 +4129,9 @@ function RoutedApp() {
         <Route path="/customer/register" element={<CustomerPortalPage />} />
         <Route path="/customer/apply" element={<CustomerPortalPage />} />
         <Route path="/customer-services" element={<CustomerDashboard />} />
+        <Route path="/smart-shop-qr" element={<SmartShopQR />} />
+        <Route path="/shop/:slug" element={<SmartShopQR />} />
+        <Route path="/admin/smart-shop-qr" element={<SmartShopQRAdmin />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<LegalPage privacy />} />
         <Route path="/terms" element={<LegalPage />} />

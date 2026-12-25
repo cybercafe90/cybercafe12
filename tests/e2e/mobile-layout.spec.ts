@@ -22,13 +22,35 @@ test("all public and restricted portal routes avoid horizontal overflow", async 
   for (const route of publicRoutes) {
     await page.goto(route);
     await expect(page.locator("body")).toBeVisible();
-    const dimensions = await page.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      document: document.documentElement.scrollWidth,
-    }));
+    const dimensions = await page.evaluate(() => {
+      const viewport = document.documentElement.clientWidth;
+      const offenders = [...document.querySelectorAll("body *")]
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            tag: element.tagName.toLowerCase(),
+            className: typeof element.className === "string" ? element.className : "",
+            id: element.id,
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            position: style.position,
+            overflowX: style.overflowX,
+          };
+        })
+        .filter((element) => element.right > viewport + 1 || element.left < -1)
+        .sort((a, b) => b.right - a.right)
+        .slice(0, 12);
+      return {
+        viewport,
+        document: document.documentElement.scrollWidth,
+        offenders,
+      };
+    });
     expect(
       dimensions.document,
-      `Unexpected horizontal overflow on ${route}: ${dimensions.document}px > ${dimensions.viewport}px`,
+      `Unexpected horizontal overflow on ${route}: ${dimensions.document}px > ${dimensions.viewport}px; offenders=${JSON.stringify(dimensions.offenders)}`,
     ).toBeLessThanOrEqual(dimensions.viewport);
   }
 });

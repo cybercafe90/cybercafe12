@@ -413,6 +413,13 @@ td small { display: block; margin-top: 4px; color: #89887e; font-size: 8px; }
 @keyframes image-arrive { from { transform: scale(1.025); opacity: .75; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
+@media (max-width: 1400px) and (min-width: 1001px) {
+  .site-header { padding-inline: 4.5%; }
+  .main-nav { gap: clamp(9px, 1vw, 13px); }
+  .main-nav > a:not(.nav-button) { font-size: 10px; }
+  .main-nav .nav-button { padding-inline: 12px; font-size: 10px; }
+}
+
 @media (max-width: 1000px) {
   .site-header { padding-inline: 5%; }
   .topline { padding-inline: 5%; }
