@@ -418,7 +418,7 @@ export function SmartShopQRAdmin() {
     if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
     setRows((data ?? []) as Shop[]);
   }, [userId]);
-  useEffect(()=>{void load();},[load]);
+  useEffect(()=>{ void Promise.resolve().then(load); },[load]);
   async function setModeration(shop: Shop, patch: Partial<Shop>) {
     if (!supabase) return;
     setBusy(true); setNotice("");
