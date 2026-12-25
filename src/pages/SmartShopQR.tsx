@@ -15,22 +15,22 @@ type Shop = {
   id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
   phone: string; email: string | null; category: string; description: string;
   address: string; logo_path: string | null; facebook_url: string | null;
-  instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
+  instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null; google_reviews_url: string | null;
   plan_code: string; plan_expires_at?: string | null; service_addon_expires_at?: string | null; status: string; is_published: boolean; public_display_consent: boolean;
 };
 
-type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id">;
+type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id" | "google_reviews_url">;
 
 type ShopForm = {
   shop_name: string; owner_name: string; phone: string; email: string;
   category: string; description: string; address: string; facebook_url: string;
-  instagram_url: string; whatsapp_number: string; upi_id: string;
+  instagram_url: string; whatsapp_number: string; upi_id: string; google_reviews_url: string;
 };
 
 const emptyForm: ShopForm = {
   shop_name: "", owner_name: "", phone: "", email: "", category: "Grocery",
   description: "", address: "", facebook_url: "", instagram_url: "",
-  whatsapp_number: "", upi_id: "",
+  whatsapp_number: "", upi_id: "", google_reviews_url: "",
 };
 const categories = ["Grocery", "Medical", "Clothing", "Electronics", "Restaurant", "Handloom", "Salon", "Other"];
 const origin = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
@@ -170,8 +170,8 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       return setNotice("Enter a valid phone number with country code if needed.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number)))
       return setNotice("WhatsApp number must contain 10–15 digits.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url))
-      return setNotice("Social links must be valid http or https URLs.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validHttpUrl(form.google_reviews_url))
+      return setNotice("Social and Google Reviews links must be valid http or https URLs.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id))
       return setNotice("Enter a valid UPI ID, or leave it blank.");
     setBusy(true); setNotice("");
@@ -193,6 +193,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         email: form.email.trim() || null, category: form.category, description: form.description.trim(),
         address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
         instagram_url: form.instagram_url.trim() || null,
+        google_reviews_url: form.google_reviews_url.trim() || null,
         whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id: form.upi_id.trim() || null, plan_code: "free",
         status: "pending_payment", is_published: false, plan_expires_at: null,
@@ -237,6 +238,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       </div>
       <label>Facebook profile/page URL<input type="url" value={form.facebook_url} onChange={e=>set("facebook_url",e.target.value)} placeholder="https://facebook.com/yourshop"/></label>
       <label>Instagram profile URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
+      <label>Google Reviews link (optional)<input type="url" value={form.google_reviews_url} onChange={e=>set("google_reviews_url",e.target.value)} placeholder="https://g.page/r/your-review-link"/></label>
       
       {notice && <div className="smartqr-notice" role="alert">{notice}</div>}
       <button className="smartqr-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Register shop &amp; continue to plans</button>
@@ -404,7 +406,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
     category:shop.category, description:shop.description, address:shop.address,
     facebook_url:shop.facebook_url ?? "", instagram_url:shop.instagram_url ?? "",
-    whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "",
+    whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "", google_reviews_url:shop.google_reviews_url ?? "",
   });
   const url = shopUrl(shop.slug);
   useEffect(() => {
@@ -421,7 +423,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Enter valid social links.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validHttpUrl(form.google_reviews_url)) return setNotice("Enter valid social and Google Reviews links.");
     if (logoFile && (!["image/jpeg","image/png","image/webp"].includes(logoFile.type) || logoFile.size > 2*1024*1024))
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
     if (logoFile && !(await hasValidImageSignature(logoFile)))
@@ -439,7 +441,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
         shop_name:form.shop_name.trim(), owner_name:form.owner_name.trim(), phone:form.phone.replace(/[\s()-]/g,""),
         email:form.email.trim() || null, category:form.category, description:form.description.trim(),
         address:form.address.trim(), facebook_url:form.facebook_url.trim() || null,
-        instagram_url:form.instagram_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
+        instagram_url:form.instagram_url.trim() || null, google_reviews_url:form.google_reviews_url.trim() || null, whatsapp_number:form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id:form.upi_id.trim() || null, ...(uploadedLogoPath ? { logo_path: uploadedLogoPath } : {}),
       }).eq("id",shop.id).select("*").single();
       if (error) throw error;
@@ -483,7 +485,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
       {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
         <label>Replace shop logo · JPG/PNG/WebP · Max 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setLogoFile(e.target.files?.[0] ?? null)}/></label>
         {logoPreview && <div className="smartqr-logo-preview"><img src={logoPreview} alt="New shop logo preview"/><span>New logo preview</span></div>}
-        {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
+        {(["shop_name","owner_name","phone","email","category","address","description","whatsapp_number","upi_id","facebook_url","instagram_url","google_reviews_url"] as (keyof ShopForm)[]).map(key=><label key={key}>{key.replace(/_/g," ").replace(/^./,c=>c.toUpperCase())}<input value={form[key]} onChange={e=>setForm(old=>({...old,[key]:e.target.value}))}/></label>)}
         {notice && <div className="smartqr-notice" role="status">{notice}</div>}<button className="smartqr-primary" disabled={busy}>{busy ? "Saving…" : <><Save size={16}/> Save changes</>}</button>
       </form>}
     </section><aside className="smartqr-side-card"><span className="smartqr-side-icon"><ShieldCheck size={24}/></span><h3>Account &amp; security</h3><ul><li>One shop linked to this account</li><li>Shop ID and QR link remain stable</li><li>Public details are editable anytime</li><li>Plan and publication status are protected</li></ul><p className="smartqr-privacy-note">Need help? Contact support@babacybercafe.in</p></aside></div>
@@ -530,7 +532,8 @@ function PublicShop({ slug }: { slug: string }) {
       {maps && <a href={maps} target="_blank" rel="noreferrer"><MapPin size={17}/> Directions</a>}
     </div>
     <div>{shop.facebook_url && <a className="smartqr-social-link" href={shop.facebook_url} target="_blank" rel="noreferrer"><Facebook size={15}/> Facebook</a>}
-      {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}</div>
+      {shop.instagram_url && <a className="smartqr-social-link" href={shop.instagram_url} target="_blank" rel="noreferrer"><Instagram size={15}/> Instagram</a>}
+      {shop.google_reviews_url && <a className="smartqr-social-link" href={shop.google_reviews_url} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Leave a Google review</a>}</div>
     {upi && <small>UPI opens your payment app. This QR profile does not verify or confirm a payment.</small>}<small>Digital shop profile · BABA'S SMART SHOP QR</small>
   </article></Shell>;
 }
