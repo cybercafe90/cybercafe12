@@ -71,6 +71,7 @@ const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPo
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
 const CustomerPortalPage = lazy(() => import("./pages/CustomerPortalPage"));
 const SmartShopQR = lazy(() => import("./pages/SmartShopQR"));
+const SmartShopQRAdmin = lazy(() => import("./pages/SmartShopQR").then((module) => ({ default: module.SmartShopQRAdmin })));
 import "./App.css";
 import "./cyber-theme.css";
 import "./portal-experience.css";
@@ -4130,6 +4131,7 @@ function RoutedApp() {
         <Route path="/customer-services" element={<CustomerDashboard />} />
         <Route path="/smart-shop-qr" element={<SmartShopQR />} />
         <Route path="/shop/:slug" element={<SmartShopQR />} />
+        <Route path="/admin/smart-shop-qr" element={<SmartShopQRAdmin />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<LegalPage privacy />} />
         <Route path="/terms" element={<LegalPage />} />
