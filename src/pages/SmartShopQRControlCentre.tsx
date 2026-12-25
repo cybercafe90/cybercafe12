@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import {
   Activity, AlertCircle, ArrowDownToLine, ArrowUpRight, BadgeCheck, Banknote,
   CalendarClock, CheckCircle2, ChevronRight, CirclePause, CirclePlay,
-  Clock3, CreditCard, LayoutDashboard, LifeBuoy, LoaderCircle, Plus,
+  Clock3, CreditCard, LayoutDashboard, LifeBuoy, LoaderCircle, LogOut, Plus,
   RefreshCw, Search, ShieldCheck, Store, Users, Wallet, XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -196,7 +196,7 @@ export default function SmartShopQRControlCentre() {
       <Link to="/" className="sscc-brand"><span className="sscc-mark"><Store size={21}/></span><span><b>BABA'S</b><small>SMART SHOP QR</small></span></Link>
       <div className="sscc-side-label">CONTROL CENTRE</div>
       <nav aria-label="Admin modules">{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={tab === item.id ? "sscc-nav active" : "sscc-nav"} onClick={() => {setTab(item.id);setQuery("");}}><Icon size={17}/><span>{item.label}</span>{item.id === "servicing" && tickets.filter(t=>t.status==="open").length > 0 && <i>{tickets.filter(t=>t.status==="open").length}</i>}</button>; })}</nav>
-      <div className="sscc-sidebar-bottom"><span><span className="sscc-online-dot"/> Owner access verified</span><button onClick={() => void supabase.auth.signOut()}><LogOut size={16}/> Sign out</button></div>
+      <div className="sscc-sidebar-bottom"><span><span className="sscc-online-dot"/> Owner access verified</span><button onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/> Sign out</button></div>
     </aside>
     <section className="sscc-main">
       <header className="sscc-topbar"><div><span className="sscc-eyebrow">BABA'S CYBER CAFE · ADMINISTRATION</span><h1>{nav.find(n=>n.id===tab)?.label}</h1></div><div className="sscc-top-actions"><span className="sscc-owner-chip"><ShieldCheck size={15}/> Owner</span><button className="sscc-icon-btn" onClick={()=>void load()} disabled={loading} aria-label="Refresh data"><RefreshCw size={17} className={loading ? "sscc-spin" : ""}/></button></div></header>
