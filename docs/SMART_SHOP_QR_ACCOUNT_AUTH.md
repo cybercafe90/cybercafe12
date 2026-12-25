@@ -2,16 +2,17 @@
 
 ## Registration and sign-in
 
-- Registration collects a private email address, a unique username and a password.
+- Registration uses Supabase Auth's standard email/password signup and requires email confirmation when enabled in the project's Auth settings.
+- The selected username is stored as signup metadata and is not treated as a verified username until the email is confirmed.
+- After a verified session is established, the frontend calls the `smart-shop-auth` Edge Function to claim the username.
 - Usernames are normalized to lowercase and must contain 3–24 letters, digits or underscores.
-- The `smart-shop-auth` Edge Function creates the Supabase Auth user, stores only the username-to-user-ID mapping, and returns a generic response for duplicate email/username attempts.
-- Sign-in accepts username and password. The Edge Function resolves the username to the private Auth email and delegates password verification to Supabase Auth.
 - Username mappings are stored in `public.smart_shop_usernames`. RLS is enabled and direct access is revoked from `anon` and `authenticated`; only the service role can access the mapping.
-- Login and registration attempts are rate-limited through the existing `consume_rate_limit` infrastructure. The IP and username identifiers are hashed before persistence.
+- Sign-in accepts username and password. The Edge Function resolves the username to the private Auth email and delegates password verification to Supabase Auth.
+- Login and username-claim attempts are rate-limited through the existing `consume_rate_limit` infrastructure. IP and username identifiers are hashed before persistence.
 
 ## Welcome email
 
-The server sends a short Resend welcome email after successful account creation:
+After email confirmation and successful username activation, the server sends a short Resend welcome email:
 
 - Welcome!
 - Greetings from BABA'S CYBER CAFE.
@@ -35,6 +36,6 @@ Keep all values server-side in Supabase Edge Function secrets. Do not add them t
 ## Deployment order
 
 1. Apply `20261226013000_smart_shop_username_auth.sql`.
-2. Deploy `smart-shop-auth` with gateway JWT verification disabled; the function verifies user passwords through Supabase Auth and rate-limits requests itself.
+2. Deploy `smart-shop-auth` with gateway JWT verification disabled because it supports both public username/password login and authenticated username activation. The function verifies bearer sessions for the activation action and rate-limits login itself.
 3. Deploy the frontend build.
-4. Test duplicate username/email handling, login, password recovery, rate limits and Resend delivery in a non-production environment before enabling the flow on the live domain.
+4. Test email confirmation, username activation, duplicate username handling, username login, password recovery, rate limits and Resend delivery in a non-production environment before enabling the flow on the live domain.
