@@ -6,7 +6,7 @@ import {
   ExternalLink, Facebook, Instagram, LoaderCircle, LogIn, LogOut, MapPin,
   MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload,
 } from "lucide-react";
-import { supabase } from "../lib/supabase";
+import { clearPasswordRecoveryPending, hasPendingPasswordRecovery, supabase } from "../lib/supabase";
 import SmartShopPlans from "../components/SmartShopPlans";
 import "../smart-qr.css";
 import "../smart-shop-qr-extra.css";
@@ -461,6 +461,40 @@ function PublicShop({ slug }: { slug: string }) {
   </article></Shell>;
 }
 
+function PasswordRecoveryPanel({ onComplete }: { onComplete: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (password.length < 8) return setNotice("Choose a password with at least 8 characters.");
+    if (password !== confirm) return setNotice("The passwords do not match.");
+    setBusy(true); setNotice("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      clearPasswordRecoveryPending();
+      setNotice("Your password has been updated securely.");
+      onComplete();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not update your password. Request a new reset link.");
+    } finally { setBusy(false); }
+  }
+  return <section className="smartqr-form-card smartqr-recovery-card">
+    <span className="smartqr-eyebrow">SECURE ACCOUNT RECOVERY</span>
+    <h1>Choose a new password</h1>
+    <p>Use at least 8 characters. Do not reuse your email password from another service.</p>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>New password<input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>
+      {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+      <button className="smartqr-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ShieldCheck size={17}/>} Update password</button>
+    </form>
+  </section>;
+}
+
 export default function SmartShopQR() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -475,6 +509,7 @@ export default function SmartShopQR() {
     return ()=>{live=false;};
   },[userId]);
   if (slug) return <PublicShop slug={slug}/>;
+  if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
