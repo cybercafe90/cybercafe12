@@ -42,4 +42,4 @@ The monthly servicing add-on is independent of the annual plan. Its expiry or ca
 - Do not make a paid plan purchase mandatory for shop registration.
 - Do not cancel the permanent QR when monthly servicing ends.
 - Refunds must be reviewed and recorded before changing an active subscription.
-- The migration stores feature entitlements as plan metadata. Each premium feature must check the active plan and unexpired term server-side before being enabled; client-side hiding alone is not an authorization boundary.
+- Premium QR exports are gated in the owner dashboard; analytics access and retention windows are enforced inside the owner-scoped database function. Effective plan checks use the expiry timestamp immediately, while a pg_cron task normalizes expired plan and add-on records every 15 minutes. Business priority support and assisted setup are fulfilled manually by the operator.
