@@ -5,9 +5,19 @@ update public.shop_plans set is_active = false, updated_at = now() where code = 
 -- Existing free profiles must not remain publicly accessible.
 update public.shop_profiles
 set is_published = false,
-    status = case when status = 'archived' then status else 'pending_payment' end,
+    status = case when status in ('archived', 'suspended') then status else 'pending_payment' end,
     updated_at = now()
-where plan_code = 'free' or plan_expires_at is null or plan_expires_at <= now();
+where plan_code = 'free'
+   or plan_expires_at is null
+   or plan_expires_at <= now()
+   or not exists (
+     select 1 from public.shop_subscriptions s
+     where s.shop_id = shop_profiles.id
+       and s.plan_code = shop_profiles.plan_code
+       and s.status = 'active'
+       and s.starts_at <= now()
+       and s.ends_at > now()
+   );
 
 create or replace function public.get_public_shop_profile(p_slug text)
 returns jsonb
