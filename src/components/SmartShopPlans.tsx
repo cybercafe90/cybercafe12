@@ -62,12 +62,12 @@ function featureLines(plan: Plan) {
   const features = plan.features ?? {};
   const lines: string[] = [];
   if (typeof features.description === "string") lines.push(features.description);
-  if (typeof features.photos === "number") lines.push(`Up to ${features.photos} shop photos`);
-  if (features.analytics === true) lines.push(`${features.analytics_days === 365 ? "12-month" : "30-day"} scan analytics`);
-  if (features.print_exports === true) lines.push("PNG, SVG and print-ready QR downloads");
-  if (features.advanced_analytics === true) lines.push("Advanced reports and click statistics");
-  if (features.custom_branding === true) lines.push("Custom branding and promotional banners");
-  if (features.priority_support === true) lines.push("Priority technical support");
+  if (features.qr_styles === 2) lines.push("Logo-centred and premium branded QR designs");
+  if (features.svg_downloads === true) lines.push("SVG vector QR downloads");
+  if (features.print_exports === true) lines.push("A4 print-ready QR layout");
+  if (features.analytics === true) lines.push(`${features.analytics_days === 365 ? "12-month" : "30-day"} privacy-friendly scan analytics`);
+  if (features.priority_support === true) lines.push("Priority support");
+  if (features.assisted_setup === true) lines.push("Assisted business setup");
   return lines;
 }
 
@@ -80,18 +80,20 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const [activePlan, setActivePlan] = useState(planCode);
   const [planExpiry, setPlanExpiry] = useState(planExpiresAt ?? null);
   const [serviceExpiry, setServiceExpiry] = useState(serviceExpiresAt ?? null);
+  const [serviceActive, setServiceActive] = useState(false);
   const [lastOrder, setLastOrder] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
-    const [{ data: profile }, { data: rows }] = await Promise.all([
-      supabase.from("shop_profiles").select("plan_code,plan_expires_at,service_addon_expires_at").eq("id", shopId).maybeSingle(),
+    const [{ data: entitlement }, { data: rows }] = await Promise.all([
+      supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
       supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
     ]);
-    if (profile) {
-      setActivePlan(profile.plan_code);
-      setPlanExpiry(profile.plan_expires_at);
-      setServiceExpiry(profile.service_addon_expires_at);
+    if (entitlement) {
+      setActivePlan(entitlement.plan_code ?? "free");
+      setPlanExpiry(entitlement.plan_expires_at ?? null);
+      setServiceExpiry(entitlement.service_addon_expires_at ?? null);
+      setServiceActive(entitlement.service_active === true);
     }
     if (rows) setPlans(rows as Plan[]);
   }, [shopId]);
@@ -172,13 +174,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const paidPlans = plans.filter(plan => ["basic", "starter", "pro", "business"].includes(plan.code));
   const servicePlan = plans.find(plan => plan.code === "service_monthly");
   const activeName = plans.find(plan => plan.code === activePlan)?.name ?? activePlan;
-  const serviceActive = Boolean(serviceExpiry);
+  
 
   return <section className="smartplans-card">
     <div className="smartplans-heading"><div><span className="smartplans-kicker">PLANS &amp; SERVICING</span><h2>Choose your shop plan</h2><p>Annual plans are optional. Your basic shop QR stays available on the Free plan.</p></div><span className="smartplans-icon"><Sparkles size={22}/></span></div>
     <div className="smartplans-current">
       <div><small>Current plan</small><b>{activeName}</b>{planExpiry && <span>Valid until {new Date(planExpiry).toLocaleDateString("en-IN")}</span>}</div>
-      <div><small>Monthly servicing</small><b>{serviceActive ? "Subscribed" : "Not subscribed"}</b>{serviceExpiry && <span>{new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
+      <div><small>Monthly servicing</small><b>{serviceActive ? "Active" : "Not subscribed"}</b>{serviceActive && serviceExpiry && <span>Until {new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
       <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
     </div>
     <div className="smartplans-grid">
