@@ -343,7 +343,20 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
     else setRequests((data ?? []) as CustomerServiceRequest[]);
     setLoadingRequests(false);
   }, [shopId]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!supabase) return;
+    let live = true;
+    void supabase.from("shop_service_requests")
+      .select("id,subject,description,status,priority,created_at")
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20)
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
+        else setRequests((data ?? []) as CustomerServiceRequest[]);
+        setLoadingRequests(false);
+      });
+    return () => { live = false; };
+  }, [shopId]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase || subject.trim().length < 3) return;
