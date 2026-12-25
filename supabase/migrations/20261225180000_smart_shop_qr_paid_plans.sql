@@ -41,6 +41,10 @@ create index if not exists shop_payment_orders_shop_created_idx
 create index if not exists shop_payment_orders_pending_lookup_idx
   on public.shop_payment_orders (shop_id, purchase_type, plan_code, created_at desc)
   where status = 'pending';
+create index if not exists shop_profiles_plan_code_idx on public.shop_profiles(plan_code);
+create index if not exists shop_subscriptions_plan_code_idx on public.shop_subscriptions(plan_code);
+create index if not exists shop_payment_orders_plan_code_idx on public.shop_payment_orders(plan_code);
+
 alter table public.shop_payment_orders enable row level security;
 drop policy if exists shop_payment_orders_owner_read on public.shop_payment_orders;
 create policy shop_payment_orders_owner_read on public.shop_payment_orders
