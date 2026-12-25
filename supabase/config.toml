@@ -110,3 +110,6 @@ verify_jwt = false
 
 [functions.shop-scan]
 verify_jwt = false
+
+[functions.smart-shop-checkout]
+verify_jwt = true
