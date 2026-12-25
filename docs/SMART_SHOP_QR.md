@@ -2,38 +2,62 @@
 
 ## Scope and deployment boundary
 
-This feature is being developed on `feature/smart-shop-qr`. The production branch `main`, live Cloudflare Pages deployment, and live Supabase database are not changed by these commits. The SQL files are migrations for review; they have not been applied.
+This feature is developed on `feature/smart-shop-qr`. The production branch `main`, live Cloudflare Pages deployment, and live Supabase database are not changed by these commits. All SQL files are migrations for review; they have not been applied. The Edge Function source is committed but has not been deployed.
 
 ## Existing application fit
 
-The current portal is React 19 + Vite + TypeScript + React Router with Supabase Auth/Postgres/Storage. Smart Shop QR should remain a feature module inside this stack. Do not introduce a second Next.js application for this product.
+The current portal is React 19 + Vite + TypeScript + React Router with Supabase Auth/Postgres/Storage. Smart Shop QR remains a module in this stack; it does not introduce a separate Next.js application.
+
+## Confirmed product rules
+
+- One shop per authenticated account, enforced by a unique database index.
+- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
+- Registration defaults to the Free plan. Paid plan prices and checkout are not activated.
+- Public profile fields are only displayed after the owner accepts the public-display consent in registration.
 
 ## Domain portability
 
-A shop's permanent identity is its UUID plus stable `slug`. The public QR target is generated at runtime from a single configurable canonical origin and the stable slug, for example:
+A shop's permanent identity is its UUID plus stable `slug`. The QR target is generated from `VITE_PUBLIC_SITE_URL` (or the browser origin when unset) plus the slug. Do not persist the full domain in shop tables. A future domain change requires a new canonical-origin setting and redirects from the old domain. Keep the old domain and redirect active while printed QR codes remain in circulation.
 
-```text
-https://babacybercafe.in/shop/<slug>
-```
+## Security model
 
-Do not store the full domain in `shop_profiles`, subscriptions, or scan events. A later domain change should update the canonical-origin configuration and add redirects from the old domain. Keep the old domain and its redirect active for as long as printed QR codes are in circulation. A QR that embeds the old URL cannot be made to follow a new domain if the old domain is allowed to expire.
+- Raw shop rows are not publicly selectable. Public pages call `get_public_shop_profile(slug)`, which returns an explicit allowlist.
+- Owners can edit their own public details but cannot change owner, plan, status or publication state through customer requests.
+- New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced.
+- Logo bucket reads are public; writes/deletes are restricted to the authenticated owner's folder and the bucket enforces a 2 MB image MIME allowlist.
+- Scan events are written only by the `shop-scan` Edge Function using the service role. The service-role key is never included in frontend code.
+- The function stores only a daily HMAC of the request IP and the India-local day; raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
+- The analytics RPC is SECURITY INVOKER and checks shop ownership. It returns daily counts for a bounded 1–90 day window.
+- UPI deep links open a payment app; they do not confirm payment. Paid features require signed server-side payment verification.
 
-## Confirmed product rules\n\n- One shop per authenticated account, enforced by a unique owner index (not only by the form).\n- Shop logo is mandatory, limited to JPG/PNG/WebP and 2 MB in the customer UI, and stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.\n- Registration is automatic on the Free plan. Paid plan prices remain undecided and paid checkout is not enabled.\n\n## Database security decisions
+## Routes and current feature code
 
-- Raw shop profile rows are not publicly selectable. Public shop pages must use `public.get_public_shop_profile(slug)`, which returns an explicit allowlist of public fields.
-- Owners can create and edit their own shop details. They cannot grant themselves a paid plan, un-suspend a shop, publish an unpublished shop, or transfer ownership through the customer portal.
-- New customer registrations are forced to the Free plan and active/published defaults by a database trigger. No paid plan price has been activated or assumed.
-- Subscription records are intended to be written by trusted server-side payment/webhook code, not by the browser.
-- Admin plan changes and moderation use the existing private owner-role helper.
+- `/smart-shop-qr`: owner account sign-up/sign-in, one-shop registration, mandatory logo upload, owner dashboard and profile editor.
+- `/shop/:slug`: public digital shop profile and contact/social/UPI links.
+- `/admin/smart-shop-qr`: owner-only shop directory, search, suspend/reactivate and publish/hide controls.
+- QR layouts: logo-centred and premium branded. QR URLs include `src=qr` for scan-source attribution.
+- QR exports: PNG image, SVG image endpoint and A4 print sheet using the browser's Print / Save as PDF flow. QR images are currently rendered by the QR Server image endpoint; the endpoint receives the public shop URL. Verify scans on several phone cameras and print sizes before physical production.
+- Scan analytics: 30-day dashboard summary and daily chart, backed by `shop-scan` Edge Function and `get_shop_scan_analytics` RPC.
+- Cloudflare `.pages.dev` previews disable registration, sign-in and admin moderation because the current Pages preview build has the production Supabase public URL/key. Do not enter credentials or register accounts in a preview. Public profiles may render, but analytics is not a production-readiness test.
 
-## Feature routes and current implementation\n\n- `/smart-shop-qr`: owner sign-up/sign-in, one-shop registration, required logo upload, owner dashboard, profile editor and two QR presentation layouts.\n- `/shop/:slug`: public shop profile.\n- `/admin/smart-shop-qr`: owner-only moderation list with search, suspend/reactivate and publish/hide controls (RLS remains authoritative).\n- QR target uses `VITE_PUBLIC_SITE_URL` when configured, otherwise the current browser origin. QR image rendering currently uses the QR Server image endpoint and sends only the public shop URL to that provider. Logo-centred QR uses high error correction, but must be scanned on multiple phones before physical production.
-- Cloudflare `.pages.dev` previews explicitly disable shop registration, sign-in and admin moderation because the current Pages preview build receives the production Supabase public URL/key. Do not enter credentials or register accounts in a preview. The preview is interface-only until a separate non-production Supabase project/branch is connected.\n- QR image open and browser print/save-PDF controls are present. A native server-generated A4 PDF/SVG export, scan analytics ingestion, and end-to-end automated tests are not yet implemented. Do not advertise these as completed capabilities.\n\n## Launch configuration still required
+## Analytics setup required before enabling
 
-1. Review and apply the migrations to the Supabase project only after explicit production approval.
-2. Review the included storage-bucket migration; it creates a public-read logo bucket with authenticated owner-folder writes and a 2 MB MIME allowlist. Confirm the bucket and policies against the actual Supabase Storage configuration before applying.
-3. Implement customer registration/login, shop profile editor, logo upload, public shop profile, both branded QR layouts, QR downloads, scan analytics, and owner-only administration.
-4. Add a canonical public-origin setting and redirect rules for domain migration.
-5. Decide paid-plan prices and payment-provider flow before enabling paid checkout. Free registration can be tested without activating paid plans.
+1. Review and apply `20261225130000_smart_shop_qr_analytics.sql` in an isolated Supabase environment first.
+2. Deploy `supabase/functions/shop-scan/index.ts` as Edge Function `shop-scan` with JWT verification disabled, as configured in `supabase/config.toml`. The function performs its own input validation and exposes no privileged read/write data.
+3. Configure Edge Function secrets in Supabase Dashboard:
+   - `SHOP_ANALYTICS_HMAC_SECRET`: a random secret of at least 32 characters. Generate/store it outside source control; never commit it.
+   - `SHOP_PUBLIC_ORIGINS`: optional comma-separated HTTPS origins if the portal uses additional domains.
+4. Confirm `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are available to the Edge Function runtime as platform-provided secrets. Never expose the service-role key to Vite.
+5. Validate CORS, function invocations, daily deduplication, owner-only analytics, and deletion/suspension behavior in a non-production environment.
+
+## Remaining before launch
+
+- Create/connect a dedicated non-production Supabase environment and validate signup, email verification, one-shop enforcement, logo storage, public profile and admin moderation end to end.
+- Run the repository's lint, TypeScript build, Playwright and Edge Function checks; review all findings.
+- Verify PNG/SVG output on Android and iOS cameras, different print sizes and A4 output. SVG is supplied by the QR image endpoint and is not a custom branded vector composition.
+- Add operational rate limiting/bot protection if analytics abuse becomes material. Daily IP deduplication is not a substitute for a dedicated abuse-control service.
+- Decide paid-plan prices and payment flow before enabling subscriptions.
+- Apply production migrations, deploy the Edge Function and merge to `main` only after explicit approval.
 
 ## Important payment rule
 
