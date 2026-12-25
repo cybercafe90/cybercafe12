@@ -1,5 +1,5 @@
 import SmartShopQRControlCentre from "./SmartShopQRControlCentre";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowUpRight, Check, Copy, Download,
@@ -333,7 +333,7 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
   const [busy, setBusy] = useState(false);
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [notice, setNotice] = useState("");
-  async function refresh() {
+  const refresh = useCallback(async () => {
     if (!supabase) return;
     setLoadingRequests(true);
     const { data, error } = await supabase.from("shop_service_requests")
@@ -342,8 +342,8 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
     if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
     else setRequests((data ?? []) as CustomerServiceRequest[]);
     setLoadingRequests(false);
-  }
-  useEffect(() => { void refresh(); }, [shopId]);
+  }, [shopId]);
+  useEffect(() => { void refresh(); }, [refresh]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase || subject.trim().length < 3) return;
