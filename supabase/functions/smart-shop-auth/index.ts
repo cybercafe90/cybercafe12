@@ -38,7 +38,7 @@ async function sendWelcomeEmail(admin: ReturnType<typeof serviceClient>, userId:
     return false
   }
 
-  const plainText = `Welcome!\\n\\nGreetings from BABA'S CYBER CAFE.\\n\\nUsername: ${username}\\nLogin URL: ${LOGIN_URL}\\n\\nThank you.`
+  const plainText = `Welcome!\n\nGreetings from BABA'S CYBER CAFE.\n\nUsername: ${username}\nLogin URL: ${LOGIN_URL}\n\nThank you.`
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#172033"><p>Welcome!</p><p>Greetings from BABA'S CYBER CAFE.</p><p><strong>Username:</strong> ${escapeHtml(username)}<br><strong>Login URL:</strong> <a href="${LOGIN_URL}">${LOGIN_URL}</a></p><p>Thank you.</p></div>`
   try {
     const providerResponse = await fetch('https://api.resend.com/emails', {
@@ -101,11 +101,12 @@ Deno.serve(async (request) => {
       if (mappingError) {
         await admin.auth.admin.deleteUser(created.user.id)
         return response(request, { error: mappingError.code === '23505'
-          ? 'That username is already taken. Choose another username.'
+          ? 'This email or username may already be registered. Try signing in or use different details.'
           : 'Account setup could not be completed. Please try again.' }, mappingError.code === '23505' ? 409 : 503)
       }
 
-      const welcomeEmailSent = await sendWelcomeEmail(admin, created.user.id, email, username)
+      let welcomeEmailSent = false
+      try { welcomeEmailSent = await sendWelcomeEmail(admin, created.user.id, email, username) } catch { welcomeEmailSent = false }
       return response(request, {
         registered: true,
         welcomeEmailSent,
