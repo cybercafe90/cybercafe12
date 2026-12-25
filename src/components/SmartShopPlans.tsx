@@ -22,17 +22,6 @@ type CheckoutOrder = {
   alreadyPaid?: boolean;
 };
 
-type RazorpayResult = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
-type RazorpayOptions = {
-  key: string; amount: number; currency: string; name: string; description: string;
-  order_id: string; prefill?: { name?: string; contact?: string };
-  theme?: { color: string };
-  handler: (result: RazorpayResult) => void;
-  modal?: { ondismiss?: () => void };
-};
-declare global {
-  interface Window { Razorpay?: new (options: RazorpayOptions) => { open: () => void; on: (event: string, callback: (payload: { error?: { description?: string } }) => void) => void }; }
-}
 
 async function loadRazorpay() {
   if (window.Razorpay) return;
@@ -154,11 +143,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
           setNotice("Payment submitted. Verifying payment status with the server…");
           void waitForWebhook(order.orderId);
         },
-        modal: { ondismiss: () => setBusy(null) },
-      });
-      checkout.on("payment.failed", payload => {
-        setNotice(payload.error?.description || "Payment did not complete. You can retry safely.");
-        setBusy(null);
+        modal: { ondismiss: () => { setBusy(null); setNotice("Payment window closed. If you completed payment, check the payment status before trying again."); } },
       });
       checkout.open();
     } catch (error) {
