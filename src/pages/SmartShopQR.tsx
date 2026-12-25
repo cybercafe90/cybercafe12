@@ -247,7 +247,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
 }
 
 function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string; features: Record<string, unknown> }) {
-  const hasPremiumQr = features.qr_styles === 2;
+  const hasPremiumQr = planCode !== "free" && features.qr_styles === 2;
   const hasSvg = features.svg_downloads === true;
   const hasPrint = features.print_exports === true;
   const url = shopUrl(shop.slug);
@@ -263,14 +263,14 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
       <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/>{shop.logo_path && <img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
       <div className="smartqr-resource-actions">
         <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
-        {hasSvg && {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}}
+        {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
       </div>
     </article>
     {hasPremiumQr && <article className="smartqr-form-card"><h2>Premium branded QR</h2><p>Branded QR artwork with your shop name and clear scan instruction.</p>
       <div className="smartqr-premium-qr"><div><img src={image} alt={`Premium QR code for ${shop.shop_name}`}/></div><b>{shop.shop_name}</b><small>SCAN TO VIEW OUR SHOP</small></div>
       <div className="smartqr-resource-actions">
         <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
-        <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>
+        {hasSvg && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
       </div>
     </article>}
     <div className="smartqr-form-card smartqr-link-card"><h3>Your permanent shop link</h3><code>{url}</code><div className="smartqr-resource-actions">
