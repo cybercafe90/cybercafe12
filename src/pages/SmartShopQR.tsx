@@ -94,55 +94,94 @@ function Shell({ children }: { children: ReactNode }) {
 function AuthPanel({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<"register" | "login" | "recovery">("register");
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return setNotice("Secure account service is not configured. Please contact support.");
-    setBusy(true); setNotice("");
+    setBusy(true);
+    setNotice("");
     try {
-      const normalizedEmail = email.trim().toLowerCase();
       if (mode === "recovery") {
+        const normalizedEmail = email.trim().toLowerCase();
         const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
           redirectTo: origin + "/smart-shop-qr",
         });
         if (error) throw error;
         setNotice("If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.");
       } else if (mode === "register") {
-        const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password });
-        if (error) throw error;
-        if (data.session) onDone();
-        else {
-          setMode("login");
-          setNotice("Account created. Verify your email using the link we sent, then sign in.");
+        const normalizedUsername = username.trim().toLowerCase();
+        if (!/^[a-z0-9_]{3,24}$/.test(normalizedUsername)) {
+          throw new Error("Username must be 3–24 characters using lowercase letters, numbers or underscores.");
         }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+        const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
+          body: {
+            action: "register_account",
+            email: email.trim().toLowerCase(),
+            username: normalizedUsername,
+            password,
+          },
+        });
         if (error) throw error;
+        if (data?.registered !== true) throw new Error("Account registration could not be completed.");
+        setUsername(normalizedUsername);
+        setEmail("");
+        setPassword("");
+        setMode("login");
+        setNotice(typeof data.message === "string" ? data.message : "Account created. Sign in using your username and password.");
+      } else {
+        const normalizedUsername = username.trim().toLowerCase();
+        const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
+          body: { action: "login", username: normalizedUsername, password },
+        });
+        if (error) throw error;
+        if (!data?.session?.access_token || !data?.session?.refresh_token) {
+          throw new Error("Sign-in could not be completed. Please try again.");
+        }
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (sessionError) throw sessionError;
         onDone();
       }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Unable to complete account request.");
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
+
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
     <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
     <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : "Welcome back"}</h1>
-    <p>{mode === "recovery" ? "Enter your registered email. We will send a secure password-reset link." : "One account can register one shop. Your email and password secure your shop dashboard."}</p>
+    <p>{mode === "recovery"
+      ? "Enter your registered email. We will send a secure password-reset link."
+      : "Use a unique username and password to secure your shop dashboard."}</p>
     <form className="smartqr-form" onSubmit={submit}>
-      <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
-      {mode !== "recovery" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
+      {mode !== "login" && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
+      {mode !== "recovery" && <>
+        <label>{mode === "register" ? "Choose username" : "Username"}
+          <input type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="e.g. myshop_01"/>
+        </label>
+        <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+      </>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-      <button className="smartqr-primary" disabled={busy || !supabase}>{busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>} {mode === "register" ? "Create account" : mode === "recovery" ? "Send reset link" : "Sign in"}</button>
+      <button className="smartqr-primary" disabled={busy || !supabase}>
+        {busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>}
+        {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : "Sign in"}
+      </button>
     </form>
     <div className="smartqr-auth-links">
-      {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");}}>Forgot password?</button>}
-      <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");}}>
-        {mode === "register" ? "Already registered? Sign in" : "Back to sign in"}
+      {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>}
+      <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
+        {mode === "register" ? "Already registered? Sign in" : "Create a new account"}
       </button>
     </div>
-    <p className="smartqr-privacy-note">Do not enter Aadhaar, PAN, bank passwords or UPI PIN. We never ask for your UPI PIN.</p>
+    <p className="smartqr-privacy-note">Your password is securely processed by Supabase Auth. It is never included in welcome emails or stored in the Smart Shop profile database.</p>
   </section></div>;
 }
 
