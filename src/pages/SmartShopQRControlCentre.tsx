@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   Activity, AlertCircle, ArrowDownToLine, ArrowUpRight, BadgeCheck, Banknote,
-  Building2, CalendarClock, CheckCircle2, ChevronRight, CirclePause, CirclePlay,
-  Clock3, CreditCard, LayoutDashboard, LifeBuoy, LoaderCircle, LogOut, Plus,
+  CalendarClock, CheckCircle2, ChevronRight, CirclePause, CirclePlay,
+  Clock3, CreditCard, LayoutDashboard, LifeBuoy, LoaderCircle, Plus,
   RefreshCw, Search, ShieldCheck, Store, Users, Wallet, XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -217,15 +217,15 @@ export default function SmartShopQRControlCentre() {
   </main>;
 }
 
-function Metric({icon,label,value,detail}:{icon:React.ReactNode;label:string;value:React.ReactNode;detail:string}) {
+function Metric({icon,label,value,detail}:{icon:ReactNode;label:string;value:ReactNode;detail:string}) {
   return <article className="sscc-metric"><span className="sscc-metric-icon">{icon}</span><small>{label}</small><b>{value}</b><p>{detail}</p></article>;
 }
 function PanelTitle({title,action,onAction}:{title:string;action:string;onAction:()=>void}) {
   return <div className="sscc-panel-title"><h3>{title}</h3><button onClick={onAction}>{action}<ChevronRight size={15}/></button></div>;
 }
 function Empty({text}:{text:string}) { return <div className="sscc-empty">{text}</div>; }
-function DataTable({headers,children,empty}:{headers:string[];children:React.ReactNode;empty:string}) {
-  return <div className="sscc-table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{children || <tr><td colSpan={headers.length}><Empty text={empty}/></td></tr>}</tbody></table></div>;
+function DataTable({headers,children,empty}:{headers:string[];children:ReactNode;empty:string}) {
+  const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);\n  return <div className="sscc-table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{hasRows ? children : <tr><td colSpan={headers.length}><Empty text={empty}/></td></tr>}</tbody></table></div>;
 }
 function Status({value}:{value:string}) {
   const tone = ["active","paid","completed","published","verified"].includes(value) ? "good" : ["suspended","failed","refunded","cancelled","urgent","hidden","expired"].includes(value) ? "bad" : ["pending","open","in_progress","high","warning"].includes(value) ? "warn" : "neutral";
