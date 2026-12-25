@@ -338,12 +338,19 @@ export function SmartShopQRAdmin() {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [denied, setDenied] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
   async function load() {
     if (!supabase || !userId) return;
     setBusy(true); setNotice(""); setDenied(false);
+    const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
+    if (roleError || !role) {
+      setBusy(false); setDenied(true); setIsOwner(false);
+      setNotice("Owner access is required to manage shop listings."); return;
+    }
+    setIsOwner(true);
     const { data, error } = await supabase.from("shop_profiles").select("*").order("created_at", {ascending:false});
     setBusy(false);
-    if (error) { setDenied(true); setNotice("Owner access is required to manage shop listings."); return; }
+    if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
     setRows((data ?? []) as Shop[]);
   }
   useEffect(()=>{void load();},[userId]);
@@ -363,7 +370,7 @@ export function SmartShopQRAdmin() {
     <div className="smartqr-admin-stats"><div><small>Total shops</small><b>{rows.length}</b></div><div><small>Active</small><b>{rows.filter(x=>x.status==="active").length}</b></div><div><small>Suspended</small><b>{rows.filter(x=>x.status==="suspended").length}</b></div><div><small>Published</small><b>{rows.filter(x=>x.is_published).length}</b></div></div>
     <div className="smartqr-admin-toolbar"><input aria-label="Search shops" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search shop, owner, phone or ID…"/><span>{filtered.length} results</span><button className="smartqr-outline" onClick={()=>void load()} disabled={busy}>Refresh</button></div>
     {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-    {denied ? <div className="smartqr-empty">Administrator access is required. Sign in with the portal owner account.</div> :
+    {denied || !isOwner ? <div className="smartqr-empty">Administrator access is required. Sign in with the portal owner account.</div> :
     <div className="smartqr-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Plan</th><th>Status</th><th>Visibility</th><th>Actions</th></tr></thead><tbody>
       {filtered.map(shop=><tr key={shop.id}><td><b>{shop.shop_name}</b><small>{shop.slug}</small></td><td>{shop.owner_name}<small>{shop.phone}</small></td><td>{shop.plan_code}</td><td><span className={`smartqr-status status-${shop.status}`}>{shop.status}</span></td><td>{shop.is_published?"Published":"Hidden"}</td><td><div className="smartqr-admin-actions">
         <button className="smartqr-small-button" disabled={busy} onClick={()=>void setModeration(shop,{status:shop.status==="suspended"?"active":"suspended"})}>{shop.status==="suspended"?"Reactivate":"Suspend"}</button>
