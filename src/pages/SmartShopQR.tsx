@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import "../smart-qr.css";
+import "../smart-shop-qr-extra.css";
 
 type Shop = {
   id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
