@@ -204,7 +204,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         </button>
       </article>)}
     </div>
-    {servicePlan && <div className="smartplans-addon">
+    {servicePlan && planActive && <div className="smartplans-addon">
       <div><span className="smartplans-addon-label"><Clock3 size={15}/> OPTIONAL ADD-ON</span><h3>Monthly shop servicing</h3>
         <p>Shop profile and contact edits, QR design assistance, promotional copy updates and basic support.</p>
       </div>
