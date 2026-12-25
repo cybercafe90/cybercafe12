@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-
 test("Smart Shop QR routes resolve and public profiles fail closed", async ({ page }) => {
   await page.goto("/smart-shop-qr");
   await expect(page).toHaveURL(/\/smart-shop-qr$/);
@@ -13,5 +12,5 @@ test("Smart Shop QR routes resolve and public profiles fail closed", async ({ pa
 
   await page.goto("/admin/smart-shop-qr");
   await expect(page).toHaveURL(/\/admin\/smart-shop-qr$/);
-  await expect(page.locator(".smartqr-brand")).toBeVisible();
+  await expect(page.locator(".sscc-loading")).toContainText("Secure account service is not configured.");
 });

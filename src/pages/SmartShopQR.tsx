@@ -1,3 +1,4 @@
+import SmartShopQRControlCentre from "./SmartShopQRControlCentre";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -5,7 +6,7 @@ import {
   ExternalLink, Facebook, Instagram, LoaderCircle, LogIn, LogOut, MapPin,
   MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload,
 } from "lucide-react";
-import { supabase } from "../lib/supabase";
+import { clearPasswordRecoveryPending, hasPendingPasswordRecovery, supabase } from "../lib/supabase";
 import SmartShopPlans from "../components/SmartShopPlans";
 import "../smart-qr.css";
 import "../smart-shop-qr-extra.css";
@@ -13,7 +14,7 @@ import "../smart-shop-qr-extra.css";
 type Shop = {
   id: string; owner_id: string; shop_name: string; slug: string; owner_name: string;
   phone: string; email: string | null; category: string; description: string;
-  address: string; logo_path: string; facebook_url: string | null;
+  address: string; logo_path: string | null; facebook_url: string | null;
   instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
   plan_code: string; plan_expires_at?: string | null; service_addon_expires_at?: string | null; status: string; is_published: boolean; public_display_consent: boolean;
 };
@@ -60,7 +61,7 @@ async function hasValidImageSignature(file: File) {
     || (file.type==="image/jpeg" && isJpeg)
     || (file.type==="image/webp" && isWebp);
 }
-function logoUrl(path: string) {
+function logoUrl(path: string | null) {
   if (!supabase || !path) return "";
   return supabase.storage.from("shop-logos").getPublicUrl(path).data.publicUrl;
 }
@@ -91,7 +92,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function AuthPanel({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"register" | "login">("register");
+  const [mode, setMode] = useState<"register" | "login" | "recovery">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,13 +102,23 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
     if (!supabase) return setNotice("Secure account service is not configured. Please contact support.");
     setBusy(true); setNotice("");
     try {
-      if (mode === "register") {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password });
+      const normalizedEmail = email.trim().toLowerCase();
+      if (mode === "recovery") {
+        const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
+          redirectTo: origin + "/smart-shop-qr",
+        });
+        if (error) throw error;
+        setNotice("If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.");
+      } else if (mode === "register") {
+        const { data, error } = await supabase.auth.signUp({ email: normalizedEmail, password });
         if (error) throw error;
         if (data.session) onDone();
-        else setNotice("Account created. Check your email for the verification link, then sign in here.");
+        else {
+          setMode("login");
+          setNotice("Account created. Verify your email using the link we sent, then sign in.");
+        }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+        const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
         if (error) throw error;
         onDone();
       }
@@ -117,17 +128,20 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
   }
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
     <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
-    <h1>{mode === "register" ? "Create your shop account" : "Welcome back"}</h1>
-    <p>One account can register one shop. Your email and password secure your shop dashboard.</p>
+    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : "Welcome back"}</h1>
+    <p>{mode === "recovery" ? "Enter your registered email. We will send a secure password-reset link." : "One account can register one shop. Your email and password secure your shop dashboard."}</p>
     <form className="smartqr-form" onSubmit={submit}>
       <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>
-      <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
+      {mode !== "recovery" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-      <button className="smartqr-primary" disabled={busy || !supabase}>{busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>} {mode === "register" ? "Create account" : "Sign in"}</button>
+      <button className="smartqr-primary" disabled={busy || !supabase}>{busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>} {mode === "register" ? "Create account" : mode === "recovery" ? "Send reset link" : "Sign in"}</button>
     </form>
-    <div className="smartqr-auth-links"><button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");}}>
-      {mode === "register" ? "Already registered? Sign in" : "New shop owner? Create account"}
-    </button></div>
+    <div className="smartqr-auth-links">
+      {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");}}>Forgot password?</button>}
+      <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");}}>
+        {mode === "register" ? "Already registered? Sign in" : "Back to sign in"}
+      </button>
+    </div>
     <p className="smartqr-privacy-note">Do not enter Aadhaar, PAN, bank passwords or UPI PIN. We never ask for your UPI PIN.</p>
   </section></div>;
 }
@@ -135,6 +149,7 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
 function Registration({ userId, onCreated }: { userId: string; onCreated: (shop: Shop) => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [file, setFile] = useState<File | null>(null);
+  const [publicConsent, setPublicConsent] = useState(false);
   const preview = useMemo(() => file ? URL.createObjectURL(file) : "", [file]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -146,10 +161,10 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!supabase) return;
-    if (!file) return setNotice("Upload your shop logo to continue. A logo is mandatory.");
-    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 2*1024*1024)
+    if (!publicConsent) return setNotice("Please confirm that your shop details may be displayed on your public shop page.");
+    if (file && (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 2*1024*1024))
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
-    if (!(await hasValidImageSignature(file)))
+    if (file && !(await hasValidImageSignature(file)))
       return setNotice("The selected file does not match its image format. Choose a valid JPG, PNG or WebP logo.");
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,"")))
       return setNotice("Enter a valid phone number with country code if needed.");
@@ -160,16 +175,18 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id))
       return setNotice("Enter a valid UPI ID, or leave it blank.");
     setBusy(true); setNotice("");
-    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const path = `${userId}/${crypto.randomUUID()}.${extension}`;
+    const extension = file?.type === "image/png" ? "png" : file?.type === "image/webp" ? "webp" : "jpg";
+    const path = file ? `${userId}/${crypto.randomUUID()}.${extension}` : null;
     let uploadedPath: string | null = null;
     try {
       const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
       if (existing) throw new Error("This account already has a registered shop. Sign in to manage it.");
-      const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
-      if (uploadError) throw uploadError;
-      uploadedPath = path;
+      if (file && path) {
+        const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
+        if (uploadError) throw uploadError;
+        uploadedPath = path;
+      }
       const { data, error } = await supabase.from("shop_profiles").insert({
         owner_id: userId, shop_name: form.shop_name.trim(), slug: (slugify(form.shop_name).slice(0,57) || "shop") + "-" + userId.slice(0,12),
         owner_name: form.owner_name.trim(), phone: form.phone.replace(/[\s()-]/g,""),
@@ -178,6 +195,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         instagram_url: form.instagram_url.trim() || null,
         whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
         upi_id: form.upi_id.trim() || null, plan_code: "free",
+        public_display_consent: publicConsent,
       }).select("*").single();
       if (error) throw error;
       onCreated(data as Shop);
@@ -207,9 +225,10 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       </div>
       <label>Shop address<textarea rows={2} maxLength={300} value={form.address} onChange={e=>set("address",e.target.value)} placeholder="Street, area, city, district"/></label>
       <label>Short description<textarea rows={3} maxLength={600} value={form.description} onChange={e=>set("description",e.target.value)} placeholder="What does your shop offer?"/></label>
-      <div className="smartqr-card-heading"><span className="smartqr-step">02</span><div><h2>Shop logo <b className="required-mark">*</b></h2><p>Mandatory · JPG, PNG or WebP · Maximum 2 MB</p></div></div>
-      <label className="smartqr-upload"><input type="file" accept="image/jpeg,image/png,image/webp" required onChange={e=>setFile(e.target.files?.[0] ?? null)}/><span><Upload size={20}/> {file ? file.name : "Choose your shop logo"}</span></label>
+      <div className="smartqr-card-heading"><span className="smartqr-step">02</span><div><h2>Shop logo <small>(optional)</small></h2><p>Add a JPG, PNG or WebP logo up to 2 MB. You can add it later.</p></div></div>
+      <label className="smartqr-upload"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] ?? null)}/><span><Upload size={20}/> {file ? file.name : "Choose a shop logo (optional)"}</span></label>
       {preview && <div className="smartqr-logo-preview"><img src={preview} alt="Shop logo preview"/><span>Logo preview</span></div>}
+      <label className="smartqr-consent-check"><input type="checkbox" checked={publicConsent} onChange={e=>setPublicConsent(e.target.checked)} required/><span>I agree that the shop name, contact details, address, selected links and uploaded logo (if any) may be shown on my public shop profile. I can hide it later.</span></label>
       <div className="smartqr-card-heading"><span className="smartqr-step">03</span><div><h2>Customer contact &amp; links</h2><p>Only details you provide are shown publicly.</p></div></div>
       <div className="smartqr-two-col">
         <label>WhatsApp number<input type="tel" value={form.whatsapp_number} onChange={e=>set("whatsapp_number",e.target.value)} placeholder="91XXXXXXXXXX"/></label>
@@ -236,7 +255,7 @@ function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
   }
   return <section className="smartqr-resource-grid">
     <article className="smartqr-form-card"><h2>Logo-centred QR</h2><p>High error-correction QR with your shop logo in the centre. Scan-test it before bulk printing.</p>
-      <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/><img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/></div>
+      <div className="smartqr-qr-preview smartqr-qr-centred"><img src={image} alt={`QR code for ${shop.shop_name}`}/>{shop.logo_path && <img className="smartqr-qr-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
       <div className="smartqr-resource-actions">
         <a className="smartqr-outline" href={image} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open PNG</a>
         {hasPremiumQr && <a className="smartqr-outline" href={vectorImage} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open SVG</a>}
@@ -258,8 +277,8 @@ function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
     </div></div>
     <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
       <header><span>BABA'S SMART SHOP QR</span><small>YOUR TRUST, OUR SERVICE.</small></header>
-      <div className="smartqr-print-brand"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
-      <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/><img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/></div>
+      <div className="smartqr-print-brand">{shop.logo_path && <img src={logoUrl(shop.logo_path)} alt="Shop logo"/>}<div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
+      <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/>{shop.logo_path && <img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
       <h2>SCAN TO VIEW OUR SHOP</h2>
       <p>Contact · Directions · Social links · UPI</p>
       <code>{url}</code>
@@ -300,6 +319,75 @@ function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string
         </div>
         <p className="smartqr-privacy-note">Approximate unique IP addresses per day. Raw IP addresses are not stored; shared networks and changing IPs can affect counts.</p>
       </>}
+  </section>;
+}
+
+type CustomerServiceRequest = {
+  id: string; subject: string; description: string; status: string; priority: string; created_at: string;
+};
+
+function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId: string }) {
+  const [requests, setRequests] = useState<CustomerServiceRequest[]>([]);
+  const [subject, setSubject] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [notice, setNotice] = useState("");
+  const refresh = useCallback(async () => {
+    if (!supabase) return;
+    setLoadingRequests(true);
+    const { data, error } = await supabase.from("shop_service_requests")
+      .select("id,subject,description,status,priority,created_at")
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
+    if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
+    else setRequests((data ?? []) as CustomerServiceRequest[]);
+    setLoadingRequests(false);
+  }, [shopId]);
+  useEffect(() => {
+    if (!supabase) return;
+    let live = true;
+    void supabase.from("shop_service_requests")
+      .select("id,subject,description,status,priority,created_at")
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20)
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
+        else setRequests((data ?? []) as CustomerServiceRequest[]);
+        setLoadingRequests(false);
+      });
+    return () => { live = false; };
+  }, [shopId]);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || subject.trim().length < 3) return;
+    setBusy(true); setNotice("");
+    const { error } = await supabase.from("shop_service_requests").insert({
+      shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
+      priority: "normal", status: "open",
+    });
+    if (error) setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
+    else {
+      setSubject(""); setDescription("");
+      setNotice("Request submitted. You can follow its progress below.");
+      await refresh();
+    }
+    setBusy(false);
+  }
+  return <section className="smartqr-form-card smartqr-customer-support">
+    <div className="smartqr-card-heading"><span className="smartqr-step"><MessageCircle size={18}/></span><div><h2>Help &amp; service requests</h2><p>Send a request to BABA'S CYBER CAFE and track its progress here.</p></div></div>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>What do you need help with?<input required minLength={3} maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="e.g. Update my shop contact number"/></label>
+      <label>Details (optional)<textarea rows={2} maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Add any details that will help us assist you."/></label>
+      <button className="smartqr-primary" disabled={busy || subject.trim().length < 3}>{busy ? <LoaderCircle className="spin" size={16}/> : <MessageCircle size={16}/>} Submit service request</button>
+    </form>
+    {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+    <div className="smartqr-customer-request-list"><h3>Your recent requests</h3>
+      {loadingRequests ? <p>Loading your requests…</p> : requests.length === 0 ? <p>No requests yet. If you need help, submit the form above.</p> : requests.map(request=><article key={request.id}>
+        <div><b>{request.subject}</b><small>{new Date(request.created_at).toLocaleString("en-IN")}</small>{request.description && <p>{request.description}</p>}</div>
+        <span className={"smartqr-request-status status-"+request.status}>{request.status.replace(/_/g," ")}</span>
+      </article>)}
+    </div>
+    <p className="smartqr-privacy-note">For urgent help, email support@babacybercafe.in or call +91 7006865909. Never share your UPI PIN or account password.</p>
   </section>;
 }
 
@@ -385,8 +473,8 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published && shop.public_display_consent ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR styles</small><b>{effectivePlan === "free" ? "01" : "02"}</b></div><div><small>Shop status</small><b>Active</b></div></div>
-    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
-      <div className="smartqr-profile-row"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
+    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+      <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
       <button className="smartqr-outline smartqr-consent-toggle" type="button" disabled={busy} onClick={()=>void setPublicConsent(!shop.public_display_consent)}>{busy ? "Updating…" : shop.public_display_consent ? "Hide public profile" : "Re-enable public profile"}</button>
@@ -446,6 +534,40 @@ function PublicShop({ slug }: { slug: string }) {
   </article></Shell>;
 }
 
+function PasswordRecoveryPanel({ onComplete }: { onComplete: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (password.length < 8) return setNotice("Choose a password with at least 8 characters.");
+    if (password !== confirm) return setNotice("The passwords do not match.");
+    setBusy(true); setNotice("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      clearPasswordRecoveryPending();
+      setNotice("Your password has been updated securely.");
+      onComplete();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not update your password. Request a new reset link.");
+    } finally { setBusy(false); }
+  }
+  return <section className="smartqr-form-card smartqr-recovery-card">
+    <span className="smartqr-eyebrow">SECURE ACCOUNT RECOVERY</span>
+    <h1>Choose a new password</h1>
+    <p>Use at least 8 characters. Do not reuse your email password from another service.</p>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>New password<input type="password" autoComplete="new-password" minLength={8} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+      <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>
+      {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+      <button className="smartqr-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ShieldCheck size={17}/>} Update password</button>
+    </form>
+  </section>;
+}
+
 export default function SmartShopQR() {
   const { slug } = useParams();
   const navigate = useNavigate();
@@ -460,6 +582,7 @@ export default function SmartShopQR() {
     return ()=>{live=false;};
   },[userId]);
   if (slug) return <PublicShop slug={slug}/>;
+  if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
@@ -472,52 +595,5 @@ export default function SmartShopQR() {
 
 
 export function SmartShopQRAdmin() {
-  const { userId, loading } = useShopSession();
-  const [rows, setRows] = useState<Shop[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");
-  const [denied, setDenied] = useState(false);
-  const [isOwner, setIsOwner] = useState(false);
-  const load = useCallback(async () => {
-    if (!supabase || !userId) return;
-    const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
-    if (roleError || !role) {
-      setBusy(false); setDenied(true); setIsOwner(false);
-      setNotice("Owner access is required to manage shop listings."); return;
-    }
-    setBusy(true); setNotice(""); setDenied(false); setIsOwner(true);
-    const { data, error } = await supabase.from("shop_profiles").select("*").order("created_at", {ascending:false});
-    setBusy(false);
-    if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
-    setRows((data ?? []) as Shop[]);
-  }, [userId]);
-  useEffect(()=>{ void Promise.resolve().then(load); },[load]);
-  async function setModeration(shop: Shop, patch: Partial<Shop>) {
-    if (!supabase) return;
-    setBusy(true); setNotice("");
-    const {data,error}=await supabase.from("shop_profiles").update(patch).eq("id",shop.id).select("*").single();
-    setBusy(false);
-    if(error){setNotice(error.message);return;}
-    setRows(old=>old.map(item=>item.id===shop.id?data as Shop:item));
-    setNotice(`${shop.shop_name} updated.`);
-  }
-  const filtered = useMemo(()=>rows.filter(shop=>[shop.shop_name,shop.owner_name,shop.phone,shop.slug,shop.category].join(" ").toLowerCase().includes(query.toLowerCase())),[rows,query]);
-  if(isPreviewHost) return <Shell><div className="smartqr-empty">Preview environment: administrator sign-in and moderation are disabled.</div></Shell>;
-  if(loading) return <Shell><div className="smartqr-empty">Checking administrator session…</div></Shell>;
-  if(!userId) return <Shell><AuthPanel onDone={()=>void load()}/></Shell>;
-  return <Shell><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">ADMINISTRATION</span><h1>Smart Shop QR operations</h1><p>Review shop profiles and manage publication status.</p></div><button className="smartqr-outline" onClick={()=>void supabase?.auth.signOut()}><LogOut size={15}/> Sign out</button></div>
-    <div className="smartqr-admin-stats"><div><small>Total shops</small><b>{rows.length}</b></div><div><small>Active</small><b>{rows.filter(x=>x.status==="active").length}</b></div><div><small>Suspended</small><b>{rows.filter(x=>x.status==="suspended").length}</b></div><div><small>Published</small><b>{rows.filter(x=>x.is_published).length}</b></div></div>
-    <div className="smartqr-admin-toolbar"><input aria-label="Search shops" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search shop, owner, phone or ID…"/><span>{filtered.length} results</span><button className="smartqr-outline" onClick={()=>void load()} disabled={busy}>Refresh</button></div>
-    {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-    {denied || !isOwner ? <div className="smartqr-empty">Administrator access is required. Sign in with the portal owner account.</div> :
-    <div className="smartqr-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Plan</th><th>Status</th><th>Visibility</th><th>Actions</th></tr></thead><tbody>
-      {filtered.map(shop=><tr key={shop.id}><td><b>{shop.shop_name}</b><small>{shop.slug}</small></td><td>{shop.owner_name}<small>{shop.phone}</small></td><td>{shop.plan_code}</td><td><span className={`smartqr-status status-${shop.status}`}>{shop.status}</span></td><td>{shop.is_published?"Published":"Hidden"}</td><td><div className="smartqr-admin-actions">
-        <button className="smartqr-small-button" disabled={busy} onClick={()=>void setModeration(shop,{status:shop.status==="suspended"?"active":"suspended"})}>{shop.status==="suspended"?"Reactivate":"Suspend"}</button>
-        <button className="smartqr-small-button" disabled={busy} onClick={()=>void setModeration(shop,{is_published:!shop.is_published})}>{shop.is_published?"Hide":"Publish"}</button>
-        <a className="smartqr-small-button" href={shopUrl(shop.slug)} target="_blank" rel="noreferrer">View</a>
-      </div></td></tr>)}
-      {!filtered.length && <tr><td colSpan={6} className="smartqr-empty">No shops found.</td></tr>}
-    </tbody></table></div>}
-  </Shell>;
+  return <SmartShopQRControlCentre />;
 }

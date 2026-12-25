@@ -116,3 +116,29 @@
  .smartqr-print-sheet>code{margin-top:6mm!important;font-size:9pt!important;overflow-wrap:anywhere!important}
  .smartqr-print-sheet>footer{margin-top:auto!important;padding-top:8mm!important;border-top:1px solid #d9e0ef!important;width:100%!important;font-size:8pt!important;color:#697895!important}
 }
+
+.smartqr-profile-logo-fallback{width:64px;height:64px;flex:0 0 64px;border-radius:13px;background:#e9f4f7;color:#087f8b;display:grid;place-items:center}
+.smartqr-recovery-card{max-width:520px;margin:36px auto;padding:clamp(20px,4vw,34px)}
+.smartqr-recovery-card h1{font-size:clamp(22px,4vw,30px);margin:8px 0}
+.smartqr-recovery-card>p{font-size:13px;line-height:1.65;color:#68758d}
+@media(max-width:640px){.smartqr-recovery-card{margin:18px auto;padding:20px}}
+
+.smartqr-consent-check{display:flex!important;align-items:flex-start;gap:10px;font-weight:500!important;font-size:11px!important;line-height:1.6;color:#59677f;background:#f4f8fb;border:1px solid #dfe9ef;border-radius:10px;padding:12px}
+.smartqr-consent-check input{width:17px!important;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:#087f8b}
+.smartqr-consent-check span{display:block}
+
+.smartqr-customer-support{margin:18px 0}
+.smartqr-customer-support .smartqr-form{max-width:760px}
+.smartqr-customer-support .smartqr-form button{justify-self:start}
+.smartqr-customer-request-list{margin-top:22px;border-top:1px solid #e6ebf1;padding-top:16px}
+.smartqr-customer-request-list h3{font-size:14px;margin:0 0 10px}
+.smartqr-customer-request-list>p{font-size:11px;color:#7b8799}
+.smartqr-customer-request-list article{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:13px 0;border-top:1px solid #edf0f5}
+.smartqr-customer-request-list article b{display:block;font-size:12px;color:#172640}
+.smartqr-customer-request-list article small{display:block;font-size:9px;color:#8995a7;margin-top:4px}
+.smartqr-customer-request-list article p{font-size:11px;color:#65738a;margin:7px 0 0;line-height:1.55}
+.smartqr-request-status{flex:0 0 auto;border-radius:30px;padding:5px 9px;background:#eef2f7;color:#637188;font-size:9px;font-weight:800;text-transform:capitalize}
+.smartqr-request-status.status-completed{background:#e7f8ef;color:#13794a}
+.smartqr-request-status.status-cancelled{background:#fff0ef;color:#b43e39}
+.smartqr-request-status.status-in_progress{background:#fff6df;color:#936300}
+@media(max-width:540px){.smartqr-customer-request-list article{flex-direction:column;gap:8px}}
