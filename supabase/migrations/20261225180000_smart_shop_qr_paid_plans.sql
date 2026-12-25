@@ -175,6 +175,7 @@ as $function$
         and p.plan_expires_at > now() then p.plan_code
       else 'free'
     end,
+    'plan_active', p.plan_code in ('basic','starter','pro','business') and p.plan_expires_at > now(),
     'plan_expires_at', p.plan_expires_at,
     'analytics_days', case
       when p.plan_code = 'starter' and p.plan_expires_at > now() then 30
