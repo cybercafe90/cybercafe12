@@ -107,3 +107,6 @@ verify_jwt = false
 
 [functions.customer-upload-document]
 verify_jwt = false
+
+[functions.shop-scan]
+verify_jwt = false
