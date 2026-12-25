@@ -92,7 +92,7 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 function AuthPanel({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"register" | "login" | "recovery">("register");
+  const [mode, setMode] = useState<"register" | "login" | "recovery" | "verify">("register");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -117,21 +117,23 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
         if (!/^[a-z0-9_]{3,24}$/.test(normalizedUsername)) {
           throw new Error("Username must be 3–24 characters using lowercase letters, numbers or underscores.");
         }
-        const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
-          body: {
-            action: "register_account",
-            email: email.trim().toLowerCase(),
-            username: normalizedUsername,
-            password,
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: {
+            data: { smart_shop_username: normalizedUsername },
+            emailRedirectTo: origin + "/smart-shop-qr",
           },
         });
         if (error) throw error;
-        if (data?.registered !== true) throw new Error("Account registration could not be completed.");
         setUsername(normalizedUsername);
-        setEmail("");
         setPassword("");
-        setMode("login");
-        setNotice(typeof data.message === "string" ? data.message : "Account created. Sign in using your username and password.");
+        if (data.session) {
+          setNotice("Account created. Your secure shop workspace is opening.");
+        } else {
+          setMode("verify");
+          setNotice("We sent an email verification message. Open it to confirm your email address. Your username will be activated automatically after verification.");
+        }
       } else {
         const normalizedUsername = username.trim().toLowerCase();
         const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
@@ -157,29 +159,32 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
 
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
     <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
-    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : "Welcome back"}</h1>
+    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : mode === "verify" ? "Verify your email" : "Welcome back"}</h1>
     <p>{mode === "recovery"
       ? "Enter your registered email. We will send a secure password-reset link."
-      : "Use a unique username and password to secure your shop dashboard."}</p>
+      : mode === "verify"
+        ? "Confirm the email address you used during registration. This protects your account and username."
+        : "Use a unique username and password to secure your shop dashboard."}</p>
     <form className="smartqr-form" onSubmit={submit}>
-      {mode !== "login" && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
-      {mode !== "recovery" && <>
+      {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
+      {mode !== "recovery" && mode !== "verify" && <>
         <label>{mode === "register" ? "Choose username" : "Username"}
           <input type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="e.g. myshop_01"/>
         </label>
         <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
       </>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-      <button className="smartqr-primary" disabled={busy || !supabase}>
+      {mode !== "verify" && <button className="smartqr-primary" disabled={busy || !supabase}>
         {busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>}
         {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : "Sign in"}
-      </button>
+      </button>}
     </form>
     <div className="smartqr-auth-links">
       {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>}
-      <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
+      {mode !== "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
         {mode === "register" ? "Already registered? Sign in" : "Create a new account"}
-      </button>
+      </button>}
+      {mode === "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("After confirming your email, sign in with your chosen username and password.");setPassword("");}}>Back to sign in</button>}
     </div>
     <p className="smartqr-privacy-note">Your password is securely processed by Supabase Auth. It is never included in welcome emails or stored in the Smart Shop profile database.</p>
   </section></div>;
@@ -612,6 +617,19 @@ export default function SmartShopQR() {
   const navigate = useNavigate();
   const { userId, loading } = useShopSession();
   const [shopResult, setShopResult] = useState<{ userId: string; shop: Shop | null } | null>(null);
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let live = true;
+    void supabase.auth.getUser().then(async ({ data }) => {
+      const username = data.user?.user_metadata?.smart_shop_username;
+      if (!live || typeof username !== "string") return;
+      const { error } = await supabase.functions.invoke("smart-shop-auth", {
+        body: { action: "claim_username" },
+      });
+      if (error && live) console.warn("Smart Shop username activation needs attention.");
+    });
+    return () => { live = false; };
+  }, [userId]);
   useEffect(() => {
     if (!userId || !supabase) return;
     let live = true;
