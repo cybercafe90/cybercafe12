@@ -117,7 +117,6 @@ alter table public.shop_profiles add constraint shop_profiles_status_check
 create or replace function private.enforce_shop_payment_gate()
 returns trigger
 language plpgsql
-security definer
 set search_path = ''
 as $function$
 begin
