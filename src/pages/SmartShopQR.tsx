@@ -14,7 +14,7 @@ type Shop = {
   phone: string; email: string | null; category: string; description: string;
   address: string; logo_path: string; facebook_url: string | null;
   instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
-  plan_code: string; status: string; is_published: boolean;
+  plan_code: string; status: string; is_published: boolean; public_display_consent: boolean;
 };
 
 type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id">;
@@ -353,14 +353,30 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
       setNotice(error instanceof Error ? error.message : "Could not save shop details.");
     } finally { setBusy(false); }
   }
+  async function setPublicConsent(next: boolean) {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    try {
+      const { data, error } = await supabase.from("shop_profiles")
+        .update({ public_display_consent: next })
+        .eq("id", shop.id).select("*").single();
+      if (error) throw error;
+      onShopUpdated(data as Shop);
+      setNotice(next ? "Public profile display consent enabled." : "Public profile hidden. Your QR link will show an unavailable page.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not update public display consent.");
+    } finally { setBusy(false); }
+  }
   async function logout() { await supabase?.auth.signOut(); }
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
-    <div className="smartqr-status-row"><span>Plan: <b>Free</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
+    <div className="smartqr-status-row"><span>Plan: <b>Free</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published && shop.public_display_consent ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>FREE</b></div><div><small>QR styles</small><b>02</b></div><div><small>Shop status</small><b>Active</b></div></div>
     <AnalyticsPanel shopId={shop.id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
+      <button className="smartqr-outline smartqr-consent-toggle" type="button" disabled={busy} onClick={()=>void setPublicConsent(!shop.public_display_consent)}>{busy ? "Updating…" : shop.public_display_consent ? "Hide public profile" : "Re-enable public profile"}</button>
+      {notice && !editing && <div className="smartqr-notice" role="status">{notice}</div>}
       {editing && <form className="smartqr-form smartqr-inline-form" onSubmit={save}>
         <label>Replace shop logo · JPG/PNG/WebP · Max 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setLogoFile(e.target.files?.[0] ?? null)}/></label>
         {logoPreview && <div className="smartqr-logo-preview"><img src={logoPreview} alt="New shop logo preview"/><span>New logo preview</span></div>}
