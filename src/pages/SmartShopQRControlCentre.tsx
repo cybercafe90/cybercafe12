@@ -72,6 +72,7 @@ export default function SmartShopQRControlCentre() {
   const [ticketDescription, setTicketDescription] = useState("");
   const [ticketPriority, setTicketPriority] = useState<Ticket["priority"]>("normal");
   const [ticketBusy, setTicketBusy] = useState(false);
+  const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "reconnecting">("connecting");
 
   useEffect(() => {
     if (!supabase) return;
@@ -121,6 +122,33 @@ export default function SmartShopQRControlCentre() {
     if (!userId) return;
     void Promise.resolve().then(() => load());
   }, [userId, load]);
+
+  // Owner-only live refresh for shop profile changes.
+  useEffect(() => {
+    if (!supabase || !userId || !authorized) return;
+    let refreshTimer: number | undefined;
+    let disposed = false;
+    setRealtimeStatus("connecting");
+    const channel = supabase
+      .channel("smart-shop-admin-shop-profiles")
+      .on("postgres_changes", { event: "*", schema: "public", table: "shop_profiles" }, () => {
+        if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => {
+          if (!disposed) void load();
+        }, 300);
+      })
+      .subscribe((status) => {
+        if (disposed) return;
+        if (status === "SUBSCRIBED") setRealtimeStatus("live");
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setRealtimeStatus("reconnecting");
+      });
+
+    return () => {
+      disposed = true;
+      if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, authorized, load]);
 
   useEffect(() => {
     const first = window.setTimeout(() => setNow(Date.now()), 0);
@@ -199,7 +227,7 @@ export default function SmartShopQRControlCentre() {
       <div className="sscc-sidebar-bottom"><span><span className="sscc-online-dot"/> Owner access verified</span><button onClick={() => void supabase?.auth.signOut()}><LogOut size={16}/> Sign out</button></div>
     </aside>
     <section className="sscc-main">
-      <header className="sscc-topbar"><div><span className="sscc-eyebrow">BABA'S CYBER CAFE · ADMINISTRATION</span><h1>{nav.find(n=>n.id===tab)?.label}</h1></div><div className="sscc-top-actions"><span className="sscc-owner-chip"><ShieldCheck size={15}/> Owner</span><button className="sscc-icon-btn" onClick={()=>void load()} disabled={loading} aria-label="Refresh data"><RefreshCw size={17} className={loading ? "sscc-spin" : ""}/></button></div></header>
+      <header className="sscc-topbar"><div><span className="sscc-eyebrow">BABA'S CYBER CAFE · ADMINISTRATION</span><h1>{nav.find(n=>n.id===tab)?.label}</h1></div><div className="sscc-top-actions"><span className={"sscc-live-indicator " + (realtimeStatus === "live" ? "is-live" : "is-reconnecting")}><i/> {realtimeStatus === "live" ? "Live updates" : "Reconnecting"}</span><span className="sscc-owner-chip"><ShieldCheck size={15}/> Owner</span><button className="sscc-icon-btn" onClick={()=>void load()} disabled={loading} aria-label="Refresh data"><RefreshCw size={17} className={loading ? "sscc-spin" : ""}/></button></div></header>
       {error && <div className="sscc-alert error" role="alert"><AlertCircle size={17}/>{error}</div>}
       {notice && <div className="sscc-alert success" role="status"><CheckCircle2 size={17}/>{notice}</div>}
       {loading && <div className="sscc-loading-inline"><LoaderCircle className="sscc-spin" size={16}/> Updating live records…</div>}
