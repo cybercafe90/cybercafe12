@@ -93,8 +93,9 @@ as $function$
       else '{}'::jsonb
     end,
     'analytics_days', case
-      when p.plan_code = 'starter' and p.plan_expires_at > pg_catalog.now() then 30
-      when p.plan_code in ('pro','business') and p.plan_expires_at > pg_catalog.now() then 365
+      when coalesce((pl.features->>'analytics')::boolean,false) and p.plan_expires_at > pg_catalog.now()
+        and exists (select 1 from public.shop_subscriptions s where s.shop_id=p.id and s.plan_code=p.plan_code and s.status='active' and s.starts_at<=pg_catalog.now() and s.ends_at>pg_catalog.now())
+        then least(365,greatest(1,coalesce(nullif((pl.features->>'analytics_days')::integer,0),30)))
       else 0
     end,
     'service_addon_expires_at', p.service_addon_expires_at,
@@ -165,7 +166,7 @@ as $function$
               and s.status = 'active' and s.starts_at <= pg_catalog.now()
               and s.ends_at > pg_catalog.now()
           )
-        then least(365, greatest(1, coalesce((pl.features->>'analytics_days')::integer, 30)))
+        then least(365, greatest(1, coalesce(nullif((pl.features->>'analytics_days')::integer, 0), 30)))
         else 0
       end as allowed_days,
       case when p.plan_code in ('basic','starter','pro','business')
