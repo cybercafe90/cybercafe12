@@ -4,7 +4,9 @@ update public.shop_plans set is_active = false, updated_at = now() where code = 
 
 -- Existing free profiles must not remain publicly accessible.
 update public.shop_profiles
-set is_published = false, updated_at = now()
+set is_published = false,
+    status = case when status = 'archived' then status else 'pending_payment' end,
+    updated_at = now()
 where plan_code = 'free' or plan_expires_at is null or plan_expires_at <= now();
 
 create or replace function public.get_public_shop_profile(p_slug text)
@@ -90,6 +92,10 @@ as $function$
   where p.id = p_shop_id and p.owner_id = (select auth.uid());
 $function$;
 
+alter table public.shop_profiles drop constraint if exists shop_profiles_status_check;
+alter table public.shop_profiles add constraint shop_profiles_status_check
+  check (status = any (array['active','pending_payment','suspended','archived']));
+
 -- Prevent an authenticated shop owner from granting themselves a paid plan or publication.
 create or replace function private.enforce_shop_payment_gate()
 returns trigger
@@ -98,14 +104,14 @@ set search_path = ''
 as $function$
 begin
   if auth.uid() is null or coalesce(private.is_owner(), false) then
-    return coalesce(new, old);
+    return new;
   end if;
 
   if tg_op = 'INSERT' then
     new.plan_code := 'free';
     new.plan_expires_at := null;
     new.is_published := false;
-    new.status := 'active';
+    new.status := 'pending_payment';
     new.service_addon_expires_at := null;
     return new;
   end if;
