@@ -55,12 +55,28 @@ Deno.serve(async (request) => {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(shopId) || !purchaseType) return response(request, { error: 'Invalid shop or purchase selection.' }, 400)
 
     const { data: shop, error: shopError } = await admin.from('shop_profiles')
-      .select('id, owner_id, shop_name, phone, plan_code, plan_expires_at').eq('id', shopId).eq('owner_id', user.id).maybeSingle()
+      .select('id, owner_id, shop_name, phone, plan_code, plan_expires_at, status').eq('id', shopId).eq('owner_id', user.id).maybeSingle()
     if (shopError || !shop) return response(request, { error: 'Shop ownership could not be verified.' }, 404)
     if (purchaseType === 'plan' && shop.plan_code !== 'free' &&
         shop.plan_expires_at && new Date(shop.plan_expires_at).getTime() > Date.now() &&
         shop.plan_code !== planCode) {
       return response(request, { error: 'Your current annual plan is still active. You can renew it now or change plans after it expires.' }, 409)
+    }
+
+    if (purchaseType === 'service_addon') {
+      const { data: activeSubscription, error: subscriptionError } = await admin.from('shop_subscriptions')
+        .select('id')
+        .eq('shop_id', shopId)
+        .eq('plan_code', shop.plan_code)
+        .eq('status', 'active')
+        .lte('starts_at', new Date().toISOString())
+        .gt('ends_at', new Date().toISOString())
+        .limit(1)
+        .maybeSingle()
+      if (subscriptionError) throw new Error('Annual plan status could not be verified safely.')
+      if (!activeSubscription || !shop.plan_expires_at || new Date(shop.plan_expires_at).getTime() <= Date.now()) {
+        return response(request, { error: 'Activate an annual shop plan before purchasing monthly servicing.' }, 409)
+      }
     }
 
     const { data: plan, error: planError } = await admin.from('shop_plans')

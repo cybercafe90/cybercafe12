@@ -6,7 +6,6 @@ All amounts are in INR.
 
 | Product | Price | Term |
 | --- | ---: | --- |
-| Free | ₹0 | No expiry |
 | Basic | ₹299 | 365 days |
 | Starter | ₹499 | 365 days |
 | Pro | ₹999 | 365 days |
@@ -18,11 +17,12 @@ The monthly servicing add-on is independent of the annual plan, prepaid for 30 d
 ## Payment flow
 
 - The owner must be authenticated and the shop must belong to that user.
-- The browser sends only the shop ID, purchase type and plan code.
+- Registration creates a private `pending_payment` waitlist record; it does not publish a profile or issue an active QR.
+- The owner selects a paid annual plan in the dashboard. The browser sends only the shop ID, purchase type and plan code.
 - `smart-shop-checkout` fetches the active price from `shop_plans`; client-supplied prices are ignored.
 - Razorpay order creation uses the existing `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` project secrets.
 - The existing `razorpay-webhook` endpoint verifies the Razorpay HMAC signature and routes captured Smart Shop orders to `activate_shop_payment`.
-- The SQL function checks order ID, captured payment ID, amount and currency, then activates the annual plan or the separate monthly servicing period in one database transaction.
+- The SQL function checks order ID, captured payment ID, amount and currency, then activates the annual plan, records the subscription and publishes the shop in one database transaction. The monthly servicing period remains a separate add-on.
 - The browser's checkout callback is only a UX signal. It never activates a plan; the UI reads the server-written order status.
 - Pending order reuse and rate limits reduce duplicate order creation and payment abuse.
 
@@ -39,7 +39,9 @@ The monthly servicing add-on is independent of the annual plan, prepaid for 30 d
 
 - Do not activate paid access from a frontend callback or a UPI deep link.
 - Do not expose Razorpay secret credentials to the browser.
-- Do not make a paid plan purchase mandatory for shop registration.
+- Do not publish a shop or expose its QR until the paid annual plan is confirmed by the signed Razorpay webhook.
+- Keep unpaid registrations in the private payment waitlist. There is no Free or Free Forever customer plan.
+- Monthly servicing is available only after an annual plan is active.
 - Do not cancel the permanent QR when monthly servicing ends.
 - Refunds must be reviewed and recorded before changing an active subscription.
 - Premium QR exports are gated in the owner dashboard; analytics access and retention windows are enforced inside the owner-scoped database function. Effective plan checks use the expiry timestamp immediately, while a pg_cron task normalizes expired plan and add-on records every 15 minutes. Business priority support and assisted setup are fulfilled manually by the operator.

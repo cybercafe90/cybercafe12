@@ -96,8 +96,8 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
     ]);
     if (entitlement) {
-      setActivePlan(entitlement.plan_code ?? "free");
-      onEntitlementChange?.(entitlement.plan_code ?? "free");
+      setActivePlan(entitlement.plan_code ?? "pending");
+      onEntitlementChange?.(entitlement.plan_code ?? "pending");
       setPlanExpiry(entitlement.plan_expires_at ?? null);
       setPlanActive(entitlement.plan_active === true);
       setServiceExpiry(entitlement.service_addon_expires_at ?? null);
@@ -187,9 +187,9 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   
 
   return <section className="smartplans-card">
-    <div className="smartplans-heading"><div><span className="smartplans-kicker">PLANS &amp; SERVICING</span><h2>Choose your shop plan</h2><p>Annual plans are optional. Your basic shop QR stays available on the Free plan.</p></div><span className="smartplans-icon"><Sparkles size={22}/></span></div>
+    <div className="smartplans-heading"><div><span className="smartplans-kicker">PLANS &amp; SERVICING</span><h2>Choose your shop plan</h2><p>Your shop stays private in the payment waitlist. Public access and QR activation begin only after Razorpay verifies your annual plan payment.</p></div><span className="smartplans-icon"><Sparkles size={22}/></span></div>
     <div className="smartplans-current">
-      <div><small>Current plan</small><b>{activeName}</b>{planActive && planExpiry && <span>Valid until {new Date(planExpiry).toLocaleDateString("en-IN")}</span>}</div>
+      <div><small>Current plan</small><b>{planActive ? activeName : activePlan === "expired" ? "Expired" : "Awaiting payment"}</b>{planActive && planExpiry && <span>Valid until {new Date(planExpiry).toLocaleDateString("en-IN")}</span>}</div>
       <div><small>Monthly servicing</small><b>{serviceActive ? "Active" : "Not subscribed"}</b>{serviceActive && serviceExpiry && <span>Until {new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
       <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
     </div>
@@ -200,11 +200,11 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
         <button type="button" disabled={Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
           {busy === plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
-          {activePlan === plan.code ? "Renew plan" : planActive ? "Available after expiry" : "Choose plan"}
+          {activePlan === plan.code && planActive ? "Renew plan" : planActive ? "Available after expiry" : "Choose plan"}
         </button>
       </article>)}
     </div>
-    {servicePlan && <div className="smartplans-addon">
+    {servicePlan && planActive && <div className="smartplans-addon">
       <div><span className="smartplans-addon-label"><Clock3 size={15}/> OPTIONAL ADD-ON</span><h3>Monthly shop servicing</h3>
         <p>Shop profile and contact edits, QR design assistance, promotional copy updates and basic support.</p>
       </div>

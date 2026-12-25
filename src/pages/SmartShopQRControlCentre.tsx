@@ -13,7 +13,7 @@ type Shop = {
   id: string; shop_name: string; slug: string; owner_id: string; owner_name: string;
   phone: string; email: string | null; category: string; plan_code: string;
   plan_expires_at: string | null; service_addon_expires_at: string | null;
-  status: "active" | "suspended" | "archived"; is_published: boolean; created_at: string;
+  status: "active" | "pending_payment" | "suspended" | "archived"; is_published: boolean; created_at: string;
 };
 type Payment = {
   id: string; shop_id: string; owner_id: string; purchase_type: string; plan_code: string;
