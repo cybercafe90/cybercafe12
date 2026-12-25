@@ -116,3 +116,9 @@
  .smartqr-print-sheet>code{margin-top:6mm!important;font-size:9pt!important;overflow-wrap:anywhere!important}
  .smartqr-print-sheet>footer{margin-top:auto!important;padding-top:8mm!important;border-top:1px solid #d9e0ef!important;width:100%!important;font-size:8pt!important;color:#697895!important}
 }
+
+.smartqr-profile-logo-fallback{width:64px;height:64px;flex:0 0 64px;border-radius:13px;background:#e9f4f7;color:#087f8b;display:grid;place-items:center}
+.smartqr-recovery-card{max-width:520px;margin:36px auto;padding:clamp(20px,4vw,34px)}
+.smartqr-recovery-card h1{font-size:clamp(22px,4vw,30px);margin:8px 0}
+.smartqr-recovery-card>p{font-size:13px;line-height:1.65;color:#68758d}
+@media(max-width:640px){.smartqr-recovery-card{margin:18px auto;padding:20px}}
