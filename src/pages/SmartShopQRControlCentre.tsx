@@ -225,7 +225,8 @@ function PanelTitle({title,action,onAction}:{title:string;action:string;onAction
 }
 function Empty({text}:{text:string}) { return <div className="sscc-empty">{text}</div>; }
 function DataTable({headers,children,empty}:{headers:string[];children:ReactNode;empty:string}) {
-  const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);\n  return <div className="sscc-table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{hasRows ? children : <tr><td colSpan={headers.length}><Empty text={empty}/></td></tr>}</tbody></table></div>;
+  const hasRows = Array.isArray(children) ? children.length > 0 : Boolean(children);
+  return <div className="sscc-table-wrap"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{hasRows ? children : <tr><td colSpan={headers.length}><Empty text={empty}/></td></tr>}</tbody></table></div>;
 }
 function Status({value}:{value:string}) {
   const tone = ["active","paid","completed","published","verified"].includes(value) ? "good" : ["suspended","failed","refunded","cancelled","urgent","hidden","expired"].includes(value) ? "bad" : ["pending","open","in_progress","high","warning"].includes(value) ? "warn" : "neutral";
