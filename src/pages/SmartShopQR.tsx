@@ -32,6 +32,7 @@ const emptyForm: ShopForm = {
 };
 const categories = ["Grocery", "Medical", "Clothing", "Electronics", "Restaurant", "Handloom", "Salon", "Other"];
 const origin = (import.meta.env.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
+const isPreviewHost = window.location.hostname.endsWith(".pages.dev");
 const shopUrl = (slug: string) => `${origin}/shop/${encodeURIComponent(slug)}`;
 const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=720x720&ecc=H&qzone=3&format=png&data=${encodeURIComponent(shopUrl(slug))}`;
 
@@ -328,6 +329,7 @@ export default function SmartShopQR() {
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
+  if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
     : !userId ? <AuthPanel onDone={()=>{}}/>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
@@ -367,6 +369,7 @@ export function SmartShopQRAdmin() {
     setNotice(`${shop.shop_name} updated.`);
   }
   const filtered = useMemo(()=>rows.filter(shop=>[shop.shop_name,shop.owner_name,shop.phone,shop.slug,shop.category].join(" ").toLowerCase().includes(query.toLowerCase())),[rows,query]);
+  if(isPreviewHost) return <Shell><div className="smartqr-empty">Preview environment: administrator sign-in and moderation are disabled.</div></Shell>;
   if(loading) return <Shell><div className="smartqr-empty">Checking administrator session…</div></Shell>;
   if(!userId) return <Shell><AuthPanel onDone={()=>void load()}/></Shell>;
   return <Shell><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">ADMINISTRATION</span><h1>Smart Shop QR operations</h1><p>Review shop profiles and manage publication status.</p></div><button className="smartqr-outline" onClick={()=>void supabase?.auth.signOut()}><LogOut size={15}/> Sign out</button></div>
