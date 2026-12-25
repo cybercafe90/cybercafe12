@@ -227,15 +227,6 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
 function QRPreview({ shop, planCode }: { shop: Shop; planCode: string }) {
   const hasPremiumQr = planCode !== "free";
   const url = shopUrl(shop.slug);
-  useEffect(() => {
-    let live = true;
-    void Promise.resolve().then(async () => {
-      if (!supabase) return;
-      const { data } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
-      if (live && data?.plan_code) setEffectivePlan(data.plan_code);
-    });
-    return () => { live = false; };
-  }, [shop.id]);
   const image = qrUrl(shop.slug);
   const vectorImage = svgQrUrl(shop.slug);
   const [copied, setCopied] = useState(false);
@@ -327,6 +318,15 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     whatsapp_number:shop.whatsapp_number ?? "", upi_id:shop.upi_id ?? "",
   });
   const url = shopUrl(shop.slug);
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve().then(async () => {
+      if (!supabase) return;
+      const { data } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
+      if (live && data?.plan_code) setEffectivePlan(data.plan_code);
+    });
+    return () => { live = false; };
+  }, [shop.id]);
   async function save(event: FormEvent) {
     event.preventDefault(); if (!supabase) return;
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
