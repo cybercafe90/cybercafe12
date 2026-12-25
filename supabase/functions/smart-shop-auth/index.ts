@@ -4,24 +4,12 @@ import { preflight, response } from '../_shared/http.ts'
 
 const LOGIN_URL = 'https://babacybercafe.in/smart-shop-qr'
 const USERNAME_RE = /^[a-z0-9_]{3,24}$/
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function normalizeUsername(value: unknown) {
   if (typeof value !== 'string') return null
   const username = value.trim().toLowerCase()
   return USERNAME_RE.test(username) ? username : null
-}
-
-async function currentUser(request: Request) {
-  const token = request.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]
-  const url = Deno.env.get('SUPABASE_URL')
-  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
-  if (!token || !url || !anonKey) return null
-  const client = createClient(url, anonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { autoRefreshToken: false, persistSession: false },
-  })
-  const { data, error } = await client.auth.getUser(token)
-  return error ? null : data.user
 }
 
 function escapeHtml(value: string) {
@@ -85,6 +73,48 @@ Deno.serve(async (request) => {
     if (!body || typeof body !== 'object') return response(request, { error: 'Invalid request.' }, 400)
     const admin = serviceClient()
 
+    if (body.action === 'register_account') {
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+      const username = normalizeUsername(body.username)
+      const password = typeof body.password === 'string' ? body.password : ''
+      if (!username || !EMAIL_RE.test(email) || email.length > 254 || password.length < 8 || password.length > 256)
+        return response(request, { error: 'Enter a valid email, username and password (minimum 8 characters).' }, 400)
+
+      const [ipAllowed, usernameAllowed] = await Promise.all([
+        checkRateLimit(admin, request, 'smart-shop-register-ip', 'all', 8, 60),
+        checkRateLimit(admin, request, 'smart-shop-register-name', username, 3, 60),
+      ])
+      if (!ipAllowed || !usernameAllowed)
+        return response(request, { error: 'Too many registration attempts. Please wait and try again.' }, 429)
+
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email, password, email_confirm: true,
+        user_metadata: { smart_shop_username: username },
+      })
+      if (createError || !created.user) {
+        return response(request, { error: 'This email or username may already be registered. Try signing in or use different details.' }, 409)
+      }
+
+      const { error: mappingError } = await admin.from('smart_shop_usernames').insert({
+        username, user_id: created.user.id,
+      })
+      if (mappingError) {
+        await admin.auth.admin.deleteUser(created.user.id)
+        return response(request, { error: mappingError.code === '23505'
+          ? 'That username is already taken. Choose another username.'
+          : 'Account setup could not be completed. Please try again.' }, mappingError.code === '23505' ? 409 : 503)
+      }
+
+      const welcomeEmailSent = await sendWelcomeEmail(admin, created.user.id, email, username)
+      return response(request, {
+        registered: true,
+        welcomeEmailSent,
+        message: welcomeEmailSent
+          ? 'Account created. Your username and login address have been emailed to you.'
+          : 'Account created. Your welcome email could not be sent; you can still sign in with your username and password.',
+      }, 201, { 'Cache-Control': 'no-store' })
+    }
+
     if (body.action === 'login') {
       const username = normalizeUsername(body.username)
       const password = typeof body.password === 'string' ? body.password : ''
@@ -94,7 +124,8 @@ Deno.serve(async (request) => {
         checkRateLimit(admin, request, 'smart-shop-login-ip', 'all', 12, 15),
         checkRateLimit(admin, request, 'smart-shop-login-name', username, 6, 15),
       ])
-      if (!ipAllowed || !userAllowed) return response(request, { error: 'Too many sign-in attempts. Please wait and try again.' }, 429)
+      if (!ipAllowed || !userAllowed)
+        return response(request, { error: 'Too many sign-in attempts. Please wait and try again.' }, 429)
 
       const { data: mapping, error: mappingError } = await admin.from('smart_shop_usernames')
         .select('user_id').eq('username', username).maybeSingle()
@@ -110,34 +141,6 @@ Deno.serve(async (request) => {
       const { data, error } = await authClient.auth.signInWithPassword({ email, password })
       if (error || !data.session) return response(request, { error: 'Invalid username or password.' }, 401)
       return response(request, { session: data.session }, 200, { 'Cache-Control': 'no-store' })
-    }
-
-    if (body.action === 'register_username') {
-      const user = await currentUser(request)
-      if (!user?.id || !user.email) return response(request, { error: 'Please sign in to complete account setup.' }, 401)
-      const username = normalizeUsername(body.username)
-      if (!username || user.user_metadata?.smart_shop_username !== username)
-        return response(request, { error: 'Username details could not be verified.' }, 400)
-      const [ipAllowed, userAllowed] = await Promise.all([
-        checkRateLimit(admin, request, 'smart-shop-register-ip', 'all', 8, 60),
-        checkRateLimit(admin, request, 'smart-shop-register-user', user.id, 3, 60),
-      ])
-      if (!ipAllowed || !userAllowed) return response(request, { error: 'Too many account setup attempts. Please wait and try again.' }, 429)
-
-      const { data: existingUser, error: existingUserError } = await admin.from('smart_shop_usernames')
-        .select('username').eq('user_id', user.id).maybeSingle()
-      if (existingUserError) throw new Error('Username status could not be checked.')
-      if (existingUser && existingUser.username !== username)
-        return response(request, { error: 'A username is already assigned to this account. Contact support to change it.' }, 409)
-
-      if (!existingUser) {
-        const { error: insertError } = await admin.from('smart_shop_usernames').insert({ username, user_id: user.id })
-        if (insertError?.code === '23505') return response(request, { error: 'That username is already taken. Choose another username.' }, 409)
-        if (insertError) throw new Error('Username could not be saved. Please retry.')
-      }
-
-      const emailSent = await sendWelcomeEmail(admin, user.id, user.email, username)
-      return response(request, { registered: true, welcomeEmailSent: emailSent }, 200, { 'Cache-Control': 'no-store' })
     }
 
     return response(request, { error: 'Unsupported account action.' }, 400)
