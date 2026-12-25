@@ -121,7 +121,9 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if auth.uid() is null or coalesce(private.is_owner(), false) then
+  -- Only trusted server-side service-role calls may alter payment/publication fields.
+  -- Owner/admin browser sessions must never bypass payment verification.
+  if auth.uid() is null then
     return new;
   end if;
 
