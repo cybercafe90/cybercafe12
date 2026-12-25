@@ -312,7 +312,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   const url = shopUrl(shop.slug);
   async function save(event: FormEvent) {
     event.preventDefault(); if (!supabase) return;
-    if (!/^\\+?[0-9]{10,15}$/.test(form.phone.replace(/[\\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
+    if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
     if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Enter valid social links.");
