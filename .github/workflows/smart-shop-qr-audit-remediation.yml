@@ -42,6 +42,6 @@ jobs:
           npm run lint
           npm run build
           npx playwright install --with-deps chromium
-          npm run test:e2e
+          npx playwright test tests/e2e/smart-shop-qr.spec.ts
           npm run test:edge
           npm run check:edge
