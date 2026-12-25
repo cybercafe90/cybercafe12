@@ -228,7 +228,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       <div className="smartqr-card-heading"><span className="smartqr-step">02</span><div><h2>Shop logo <small>(optional)</small></h2><p>Add a JPG, PNG or WebP logo up to 2 MB. You can add it later.</p></div></div>
       <label className="smartqr-upload"><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setFile(e.target.files?.[0] ?? null)}/><span><Upload size={20}/> {file ? file.name : "Choose a shop logo (optional)"}</span></label>
       {preview && <div className="smartqr-logo-preview"><img src={preview} alt="Shop logo preview"/><span>Logo preview</span></div>}
-      <label className="smartqr-consent-check"><input type="checkbox" checked={publicConsent} onChange={e=>setPublicConsent(e.target.checked)} required/><span>I agree that the shop name, contact details, address, selected links and uploaded logo (if any) may be shown on my public shop profile. I can hide it later.</span></label>
+      <label className="smartqr-consent-check"><input type="checkbox" checked={publicConsent} onChange={e=>setPublicConsent(e.target.checked)} required/><span>I confirm that I own or am authorised to represent this shop, and I agree that the shop details and uploaded logo (if any) may be displayed on my public shop profile. I can hide the profile later.</span></label>
       <div className="smartqr-card-heading"><span className="smartqr-step">03</span><div><h2>Customer contact &amp; links</h2><p>Only details you provide are shown publicly.</p></div></div>
       <div className="smartqr-two-col">
         <label>WhatsApp number<input type="tel" value={form.whatsapp_number} onChange={e=>set("whatsapp_number",e.target.value)} placeholder="91XXXXXXXXXX"/></label>
@@ -236,7 +236,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       </div>
       <label>Facebook profile/page URL<input type="url" value={form.facebook_url} onChange={e=>set("facebook_url",e.target.value)} placeholder="https://facebook.com/yourshop"/></label>
       <label>Instagram profile URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
-      <label className="smartqr-consent"><input type="checkbox" required/><span>I confirm that I own or am authorised to represent this shop, and I agree that the details and logo I submit will be displayed on my public shop page.</span></label>
+      
       {notice && <div className="smartqr-notice" role="alert">{notice}</div>}
       <button className="smartqr-primary" type="submit" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <Check size={17}/>} Create my shop QR</button>
     </form>
