@@ -222,24 +222,37 @@ as $function$
     select greatest(1, least(coalesce(p_days, 30), s.allowed_days)) as days,
       (now() at time zone 'Asia/Kolkata')::date as today,
       s.allowed_days,
-      s.effective_plan
+      s.effective_plan,
+      least(coalesce(p_days, 30), s.allowed_days) > 30 as monthly
     from owner_shop s
   ),
   daily as (
-    select e.visit_day as day, count(*)::integer as visits
+    select
+      case when cfg.monthly then date_trunc('month', e.visit_day)::date else e.visit_day end as day,
+      count(*)::integer as visits
     from public.shop_scan_events e
     join owner_shop s on s.id = e.shop_id
     cross join settings cfg
     where cfg.allowed_days > 0
       and e.visit_day >= cfg.today - (cfg.days - 1)
       and e.visit_day <= cfg.today
-    group by e.visit_day
+    group by 1
+  ),
+  today_visits as (
+    select count(*)::integer as visits
+    from public.shop_scan_events e
+    join owner_shop s on s.id = e.shop_id
+    cross join settings cfg
+    where cfg.allowed_days > 0 and e.visit_day = cfg.today
   ),
   calendar as (
     select generate_series(
-      cfg.today - (cfg.days - 1),
-      cfg.today,
-      interval '1 day'
+      case when cfg.monthly
+        then date_trunc('month', cfg.today - ((cfg.days - 1) * interval '1 day'))::date
+        else cfg.today - (cfg.days - 1)
+      end,
+      case when cfg.monthly then date_trunc('month', cfg.today)::date else cfg.today end,
+      case when cfg.monthly then interval '1 month' else interval '1 day' end
     )::date as day
     from settings cfg
     where cfg.allowed_days > 0
@@ -250,7 +263,7 @@ as $function$
       'entitled', (select allowed_days > 0 from settings),
       'plan_code', (select effective_plan from settings),
       'total', coalesce((select sum(d.visits) from daily d), 0),
-      'today', coalesce((select d.visits from daily d cross join settings cfg where d.day = cfg.today), 0),
+      'today', coalesce((select visits from today_visits), 0),
       'daily', coalesce((
         select jsonb_agg(
           jsonb_build_object(
