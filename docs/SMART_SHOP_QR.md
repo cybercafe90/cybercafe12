@@ -11,9 +11,9 @@ The current portal is React 19 + Vite + TypeScript + React Router with Supabase 
 ## Confirmed product rules
 
 - One shop per authenticated account, enforced by a unique database index.
-- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
+- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.\n- Public display consent is stored in the database with a server-generated acceptance timestamp. Owners can withdraw consent; the public profile RPC then stops returning the shop profile.
 - Registration defaults to the Free plan. Paid plan prices and checkout are not activated.
-- Public profile fields are only displayed after the owner accepts the public-display consent in registration.
+- Public profile fields are only displayed after the owner accepts the public-display consent in registration. Consent is persisted and can be withdrawn from the dashboard.
 
 ## Domain portability
 
@@ -23,7 +23,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 
 - Raw shop rows are not publicly selectable. Public pages call `get_public_shop_profile(slug)`, which returns an explicit allowlist.
 - Owners can edit their own public details but cannot change owner, plan, status or publication state through customer requests.
-- New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced.
+- New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced. Public-display consent is also required at insert and can be withdrawn at any time.
 - Logo bucket reads are public; writes/deletes are restricted to the authenticated owner's folder and the bucket enforces a 2 MB image MIME allowlist.
 - Scan events are written only by the `shop-scan` Edge Function using the service role. The service-role key is never included in frontend code.
 - The function stores only a daily HMAC of the request IP and the India-local day; raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
@@ -42,7 +42,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 
 ## Analytics setup required before enabling
 
-1. Review and apply `20261225130000_smart_shop_qr_analytics.sql` in an isolated Supabase environment first.
+1. Review and apply all four Smart Shop QR migrations (`20261225120000` through `20261225140000`) in order in an isolated Supabase environment first.
 2. Deploy `supabase/functions/shop-scan/index.ts` as Edge Function `shop-scan` with JWT verification disabled, as configured in `supabase/config.toml`. The function performs its own input validation and exposes no privileged read/write data.
 3. Configure Edge Function secrets in Supabase Dashboard:
    - `SHOP_ANALYTICS_HMAC_SECRET`: a random secret of at least 32 characters. Generate/store it outside source control; never commit it.
@@ -53,7 +53,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 ## Remaining before launch
 
 - Create/connect a dedicated non-production Supabase environment and validate signup, email verification, one-shop enforcement, logo storage, public profile and admin moderation end to end.
-- Run the repository's lint, TypeScript build, Playwright and Edge Function checks; review all findings.
+- Run the repository's lint, TypeScript build, Playwright and Edge Function checks; review all findings. The first full browser-test attempt exposed a missing Chromium installation in the remediation workflow; the workflow now installs Chromium before rerunning browser tests.
 - Verify PNG/SVG output on Android and iOS cameras, different print sizes and A4 output. SVG is supplied by the QR image endpoint and is not a custom branded vector composition.
 - Add operational rate limiting/bot protection if analytics abuse becomes material. Daily IP deduplication is not a substitute for a dedicated abuse-control service.
 - Decide paid-plan prices and payment flow before enabling subscriptions.
