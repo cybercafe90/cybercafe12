@@ -70,23 +70,31 @@ Deno.serve(async (request) => {
       return response(request, { error: 'Invalid purchase type.' }, 400)
     }
 
-    const { data: prior } = await admin.from('shop_payment_orders')
-      .select('provider_order_id, amount_paise, currency, created_at')
+    const { data: priorOrders, error: priorError } = await admin.from('shop_payment_orders')
+      .select('provider_order_id, amount_paise, currency')
       .eq('shop_id', shopId).eq('owner_id', user.id).eq('purchase_type', purchaseType)
       .eq('plan_code', planCode).eq('status', 'pending')
-      .gte('created_at', new Date(Date.now() - 15 * 60_000).toISOString())
-      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+      .order('created_at', { ascending: false }).limit(10)
+    if (priorError) throw new Error('Existing payment status could not be checked safely.')
 
-    if (prior?.provider_order_id) {
+    let reusableOrder: Record<string, unknown> | null = null
+    for (const prior of priorOrders ?? []) {
       const existing = await razorpayRequest(`/orders/${encodeURIComponent(prior.provider_order_id)}`, 'GET')
-      if ((existing.status === 'created' || existing.status === 'attempted' || existing.status === 'paid') &&
-          Number(existing.amount) === plan.price_paise && existing.currency === 'INR') {
-        return response(request, {
-          orderId: existing.id, amount: existing.amount, currency: existing.currency,
-          keyId: Deno.env.get('RAZORPAY_KEY_ID'), planName: plan.name,
-          alreadyPaid: existing.status === 'paid',
-        }, 200, { 'Cache-Control': 'no-store' })
+      if (Number(existing.amount) !== plan.price_paise || existing.currency !== 'INR') continue
+      if (existing.status === 'paid') {
+        reusableOrder = { ...existing, alreadyPaid: true }
+        break
       }
+      if (!reusableOrder && (existing.status === 'created' || existing.status === 'attempted')) {
+        reusableOrder = { ...existing, alreadyPaid: false }
+      }
+    }
+    if (reusableOrder) {
+      return response(request, {
+        orderId: reusableOrder.id, amount: reusableOrder.amount, currency: reusableOrder.currency,
+        keyId: Deno.env.get('RAZORPAY_KEY_ID'), planName: plan.name,
+        alreadyPaid: reusableOrder.alreadyPaid === true,
+      }, 200, { 'Cache-Control': 'no-store' })
     }
 
     const receipt = `SHOP-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`
