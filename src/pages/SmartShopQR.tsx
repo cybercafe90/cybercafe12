@@ -322,6 +322,62 @@ function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string
   </section>;
 }
 
+type CustomerServiceRequest = {
+  id: string; subject: string; description: string; status: string; priority: string; created_at: string;
+};
+
+function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId: string }) {
+  const [requests, setRequests] = useState<CustomerServiceRequest[]>([]);
+  const [subject, setSubject] = useState("");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [notice, setNotice] = useState("");
+  async function refresh() {
+    if (!supabase) return;
+    setLoadingRequests(true);
+    const { data, error } = await supabase.from("shop_service_requests")
+      .select("id,subject,description,status,priority,created_at")
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
+    if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
+    else setRequests((data ?? []) as CustomerServiceRequest[]);
+    setLoadingRequests(false);
+  }
+  useEffect(() => { void refresh(); }, [shopId]);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase || subject.trim().length < 3) return;
+    setBusy(true); setNotice("");
+    const { error } = await supabase.from("shop_service_requests").insert({
+      shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
+      priority: "normal", status: "open",
+    });
+    if (error) setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
+    else {
+      setSubject(""); setDescription("");
+      setNotice("Request submitted. You can follow its progress below.");
+      await refresh();
+    }
+    setBusy(false);
+  }
+  return <section className="smartqr-form-card smartqr-customer-support">
+    <div className="smartqr-card-heading"><span className="smartqr-step"><MessageCircle size={18}/></span><div><h2>Help &amp; service requests</h2><p>Send a request to BABA'S CYBER CAFE and track its progress here.</p></div></div>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>What do you need help with?<input required minLength={3} maxLength={120} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="e.g. Update my shop contact number"/></label>
+      <label>Details (optional)<textarea rows={2} maxLength={1000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Add any details that will help us assist you."/></label>
+      <button className="smartqr-primary" disabled={busy || subject.trim().length < 3}>{busy ? <LoaderCircle className="spin" size={16}/> : <MessageCircle size={16}/>} Submit service request</button>
+    </form>
+    {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+    <div className="smartqr-customer-request-list"><h3>Your recent requests</h3>
+      {loadingRequests ? <p>Loading your requests…</p> : requests.length === 0 ? <p>No requests yet. If you need help, submit the form above.</p> : requests.map(request=><article key={request.id}>
+        <div><b>{request.subject}</b><small>{new Date(request.created_at).toLocaleString("en-IN")}</small>{request.description && <p>{request.description}</p>}</div>
+        <span className={"smartqr-request-status status-"+request.status}>{request.status.replace(/_/g," ")}</span>
+      </article>)}
+    </div>
+    <p className="smartqr-privacy-note">For urgent help, email support@babacybercafe.in or call +91 7006865909. Never share your UPI PIN or account password.</p>
+  </section>;
+}
+
 function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: Shop) => void }) {
   const [effectivePlan, setEffectivePlan] = useState("free");
   const [editing, setEditing] = useState(false);
@@ -404,7 +460,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published && shop.public_display_consent ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR styles</small><b>{effectivePlan === "free" ? "01" : "02"}</b></div><div><small>Shop status</small><b>Active</b></div></div>
-    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/><CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
