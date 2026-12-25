@@ -107,11 +107,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         await refresh();
         setNotice("Payment verified. Your Smart Shop purchase is now active.");
         setLastOrder(null);
+        setBusy(null);
         return;
       }
     }
     setLastOrder(orderId);
     setNotice("Payment submitted. Activation is waiting for Razorpay's verified payment webhook. You can safely refresh the status; do not pay again.");
+    setBusy(null);
   }
 
   async function purchase(purchaseType: "plan" | "service_addon", selectedPlan: string) {
