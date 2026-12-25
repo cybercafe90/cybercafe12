@@ -340,8 +340,14 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
         upi_id:form.upi_id.trim() || null, ...(uploadedLogoPath ? { logo_path: uploadedLogoPath } : {}),
       }).eq("id",shop.id).select("*").single();
       if (error) throw error;
-      if (uploadedLogoPath && shop.logo_path) await supabase.storage.from("shop-logos").remove([shop.logo_path]);
+      const previousLogoPath = shop.logo_path;
+      const committedLogoPath = uploadedLogoPath;
+      uploadedLogoPath = null;
       onShopUpdated(data as Shop); setLogoFile(null); setEditing(false); setNotice("Shop details saved.");
+      if (committedLogoPath && previousLogoPath) {
+        const { error: cleanupError } = await supabase.storage.from("shop-logos").remove([previousLogoPath]);
+        if (cleanupError) setNotice("Shop details saved. The previous logo could not be cleaned up automatically.");
+      }
     } catch (error) {
       if (uploadedLogoPath) await supabase.storage.from("shop-logos").remove([uploadedLogoPath]);
       setNotice(error instanceof Error ? error.message : "Could not save shop details.");
