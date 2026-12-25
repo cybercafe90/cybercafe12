@@ -39,7 +39,7 @@ const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?siz
 function cleanPhone(value: string) { return value.replace(/[^0-9]/g, ""); }
 function slugify(value: string) {
   return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 62);
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 61);
 }
 function validHttpUrl(value: string) {
   if (!value.trim()) return true;
