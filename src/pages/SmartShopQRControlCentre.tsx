@@ -36,7 +36,6 @@ type Plan = { code: string; name: string; price_paise: number; duration_days: nu
 const money = (paise: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format((paise || 0) / 100);
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 const dateTime = (value?: string | null) => value ? new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
-const isExpired = (value?: string | null) => Boolean(value && new Date(value).getTime() < Date.now());
 const csvCell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
 
 const nav = [
@@ -54,7 +53,8 @@ type Tab = typeof nav[number]["id"];
 export default function SmartShopQRControlCentre() {
   const [tab, setTab] = useState<Tab>("overview");
   const [userId, setUserId] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(Boolean(supabase));
+  const [now, setNow] = useState(0);
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
@@ -74,7 +74,7 @@ export default function SmartShopQRControlCentre() {
   const [ticketBusy, setTicketBusy] = useState(false);
 
   useEffect(() => {
-    if (!supabase) { setAuthLoading(false); return; }
+    if (!supabase) return;
     let alive = true;
     void supabase.auth.getUser().then(({ data }) => {
       if (alive) { setUserId(data.user?.id ?? null); setAuthLoading(false); }
@@ -117,13 +117,22 @@ export default function SmartShopQRControlCentre() {
     setLoading(false);
   }, [userId]);
 
-  useEffect(() => { if (userId) void load(); }, [userId, load]);
+  useEffect(() => {
+    if (!userId) return;
+    void Promise.resolve().then(() => load());
+  }, [userId, load]);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
+    const interval = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => { window.clearTimeout(first); window.clearInterval(interval); };
+  }, []);
 
   const shopById = useMemo(() => new Map(shops.map(shop => [shop.id, shop])), [shops]);
   const paidPayments = payments.filter(p => p.status === "paid");
   const revenue = paidPayments.reduce((sum, p) => sum + p.amount_paise, 0);
-  const activeSubs = subscriptions.filter(s => s.status === "active" && (!s.ends_at || new Date(s.ends_at).getTime() >= Date.now()));
-  const expiringShops = shops.filter(s => s.plan_code !== "free" && s.plan_expires_at && !isExpired(s.plan_expires_at) && new Date(s.plan_expires_at).getTime() < Date.now() + 30 * 86400000);
+  const activeSubs = subscriptions.filter(s => s.status === "active" && (!s.ends_at || new Date(s.ends_at).getTime() >= now));
+  const expiringShops = shops.filter(s => s.plan_code !== "free" && s.plan_expires_at && new Date(s.plan_expires_at).getTime() >= now && new Date(s.plan_expires_at).getTime() < now + 30 * 86400000);
   const filteredShops = shops.filter(s => [s.shop_name,s.owner_name,s.phone,s.slug,s.category,s.plan_code].join(" ").toLowerCase().includes(query.toLowerCase()));
   const filteredPayments = payments.filter(p => [p.provider_order_id,p.provider_payment_id,p.status,p.plan_code,shopById.get(p.shop_id)?.shop_name].join(" ").toLowerCase().includes(query.toLowerCase()));
 
@@ -172,7 +181,7 @@ export default function SmartShopQRControlCentre() {
   }
 
   const chart = Array.from({ length: 14 }, (_, index) => {
-    const day = new Date(); day.setHours(0,0,0,0); day.setDate(day.getDate() - (13 - index));
+    const day = new Date(now); day.setHours(0,0,0,0); day.setDate(day.getDate() - (13 - index));
     const next = new Date(day); next.setDate(next.getDate() + 1);
     return { label: day.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }), count: scans.filter(s => new Date(s.scanned_at) >= day && new Date(s.scanned_at) < next).length };
   });
