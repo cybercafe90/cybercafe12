@@ -329,6 +329,9 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
 }
 
 function PublicShop({ slug }: { slug: string }) {
+  const [searchParams] = useSearchParams();
+  const sourceParam = searchParams.get("src") ?? "direct";
+  const source = (["qr", "direct", "social", "other"].includes(sourceParam) ? sourceParam : "other") as "qr" | "direct" | "social" | "other";
   const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug, shop: null, loading: Boolean(supabase)});
   useEffect(() => {
     if (!supabase) return;
@@ -339,6 +342,10 @@ function PublicShop({ slug }: { slug: string }) {
     });
     return () => { live = false; };
   }, [slug]);
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.functions.invoke("shop-scan", { body: { slug, source } });
+  }, [slug, source]);
   const shop = result.slug === slug ? result.shop : null;
   const loading = Boolean(supabase && (result.slug !== slug || result.loading));
   if (loading) return <Shell><div className="smartqr-empty">Loading shop profile…</div></Shell>;
