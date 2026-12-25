@@ -121,7 +121,7 @@ begin
 
   if v_order.purchase_type = 'plan' then
     select greatest(coalesce(plan_expires_at, now()), now()) into v_start
-    from public.shop_profiles where id = v_order.shop_id;
+    from public.shop_profiles where id = v_order.shop_id for update;
     v_end := v_start + make_interval(days => v_duration);
 
     insert into public.shop_subscriptions
@@ -135,7 +135,7 @@ begin
     where id = v_order.shop_id;
   else
     select greatest(coalesce(service_addon_expires_at, now()), now()) into v_start
-    from public.shop_profiles where id = v_order.shop_id;
+    from public.shop_profiles where id = v_order.shop_id for update;
     v_end := v_start + make_interval(days => v_duration);
 
     insert into public.shop_service_subscriptions
