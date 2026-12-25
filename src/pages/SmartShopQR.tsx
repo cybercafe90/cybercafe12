@@ -275,7 +275,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
 }
 
 function PublicShop({ slug }: { slug: string }) {
-  const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug: undefined, shop: null, loading: Boolean(supabase)});
+  const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug, shop: null, loading: Boolean(supabase)});
   useEffect(() => {
     if (!supabase) return;
     let live = true;
@@ -286,7 +286,7 @@ function PublicShop({ slug }: { slug: string }) {
     return () => { live = false; };
   }, [slug]);
   const shop = result.slug === slug ? result.shop : null;
-  const loading = result.slug !== slug || result.loading;
+  const loading = Boolean(supabase && (result.slug !== slug || result.loading));
   if (loading) return <Shell><div className="smartqr-empty">Loading shop profile…</div></Shell>;
   if (!shop) return <Shell><div className="smartqr-public-card"><h1>Shop not found</h1><p>This shop link may be unavailable or the shop is not currently published.</p><Link className="smartqr-primary" to="/">Visit BABA'S CYBER CAFE</Link></div></Shell>;
   const logo = logoUrl(String(shop.logo_path ?? ""));
@@ -331,7 +331,7 @@ export default function SmartShopQR() {
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
     : !userId ? <AuthPanel onDone={()=>{}}/>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
-    : <Registration userId={userId} onCreated={created=>{setShop(created);navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
+    : <Registration userId={userId} onCreated={created=>{setShopResult({userId,shop:created});navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
 }
 
 
