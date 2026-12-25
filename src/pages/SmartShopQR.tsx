@@ -45,6 +45,14 @@ function slugify(value: string) {
   return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 61);
 }
+function validGoogleReviewsUrl(value: string) {
+  if (!value.trim()) return true;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:")
+      && ["g.page","maps.app.goo.gl","google.com","www.google.com","search.google.com"].includes(url.hostname.toLowerCase());
+  } catch { return false; }
+}
 function validHttpUrl(value: string) {
   if (!value.trim()) return true;
   try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:"; }
@@ -170,7 +178,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
       return setNotice("Enter a valid phone number with country code if needed.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number)))
       return setNotice("WhatsApp number must contain 10–15 digits.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validHttpUrl(form.google_reviews_url))
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validGoogleReviewsUrl(form.google_reviews_url))
       return setNotice("Social and Google Reviews links must be valid http or https URLs.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id))
       return setNotice("Enter a valid UPI ID, or leave it blank.");
@@ -295,12 +303,13 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
 type ShopAnalytics = { total: number; today: number; daily: { date: string; visits: number }[] };
 
 function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCode: string; features: Record<string, unknown> }) {
+  const analyticsDays = Number(features.analytics_days) > 0 ? Number(features.analytics_days) : 30;
   const [analytics, setAnalytics] = useState<ShopAnalytics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    if (!supabase || features.analytics !== true || !["starter","pro","business"].includes(planCode)) return;
+    if (!supabase || features.analytics !== true) return;
     let live = true;
-    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: planCode === "starter" ? 30 : 365 }).then(({ data, error }) => {
+    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays }).then(({ data, error }) => {
       if (!live) return;
       if (error || !data || (data as {entitled?:boolean}).entitled !== true || !Array.isArray((data as ShopAnalytics).daily)) {
         setUnavailable(true);
@@ -310,17 +319,17 @@ function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCo
       setUnavailable(false);
     });
     return () => { live = false; };
-  }, [shopId, planCode, features.analytics]);
+  }, [shopId, planCode, features.analytics, analyticsDays]);
   const maxVisits = Math.max(1, ...(analytics?.daily.map(day => day.visits) ?? [0]));
   return <section className="smartqr-form-card smartqr-analytics">
-    <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>{planCode === "starter" ? "Last 30 days" : "Last 12 months"} · India time</p></div></div>
-    {features.analytics !== true || !["starter","pro","business"].includes(planCode) ? <p className="smartqr-privacy-note">Scan analytics are available on plans where this feature is enabled. Check your plan details or contact support.</p>
+    <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>{analyticsDays > 30 ? "Last 12 months" : "Last 30 days"} · India time</p></div></div>
+    {features.analytics !== true ? <p className="smartqr-privacy-note">Scan analytics are available on plans where this feature is enabled. Check your plan details or contact support.</p>
       : unavailable ? <p className="smartqr-privacy-note">Scan analytics are temporarily unavailable. Please refresh later.</p>
       : !analytics ? <p className="smartqr-privacy-note">Loading scan activity…</p>
       : <>
         <div className="smartqr-analytics-totals"><div><small>Estimated visits</small><b>{analytics.total.toLocaleString("en-IN")}</b></div><div><small>Today</small><b>{analytics.today.toLocaleString("en-IN")}</b></div></div>
-        <div className="smartqr-chart" role="img" aria-label={`${planCode === "starter" ? "Daily" : "Monthly"} estimated unique IP visits for the ${planCode === "starter" ? "last 30 days" : "last 12 months"}`}>
-          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{planCode === "starter" ? day.date.slice(8) : day.date.slice(2,7)}</small></div>)}
+        <div className="smartqr-chart" role="img" aria-label={`${analyticsDays > 30 ? "Monthly" : "Daily"} estimated unique IP visits for the ${analyticsDays > 30 ? "last 12 months" : "last 30 days"}`}>
+          {analytics.daily.map(day=><div className="smartqr-chart-column" key={day.date} title={`${day.date}: ${day.visits} visits`}><span style={{height:`${Math.max(3,day.visits/maxVisits*100)}%`}}/><small>{analyticsDays > 30 ? day.date.slice(2,7) : day.date.slice(8)}</small></div>)}
         </div>
         <p className="smartqr-privacy-note">Approximate unique IP addresses per day. Raw IP addresses are not stored; shared networks and changing IPs can affect counts.</p>
       </>}
@@ -426,7 +435,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
     if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g,""))) return setNotice("Enter a valid business phone number.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
-    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validHttpUrl(form.google_reviews_url)) return setNotice("Enter valid social and Google Reviews links.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url) || !validGoogleReviewsUrl(form.google_reviews_url)) return setNotice("Enter valid social and Google Reviews links.");
     if (logoFile && (!["image/jpeg","image/png","image/webp"].includes(logoFile.type) || logoFile.size > 2*1024*1024))
       return setNotice("Use a JPG, PNG or WebP logo up to 2 MB.");
     if (logoFile && !(await hasValidImageSignature(logoFile)))
