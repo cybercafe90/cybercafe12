@@ -6,6 +6,7 @@ import {
   MessageCircle, Phone, QrCode, Save, ShieldCheck, Store, Upload,
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import SmartShopPlans from "../components/SmartShopPlans";
 import "../smart-qr.css";
 import "../smart-shop-qr-extra.css";
 
@@ -14,7 +15,7 @@ type Shop = {
   phone: string; email: string | null; category: string; description: string;
   address: string; logo_path: string; facebook_url: string | null;
   instagram_url: string | null; whatsapp_number: string | null; upi_id: string | null;
-  plan_code: string; status: string; is_published: boolean; public_display_consent: boolean;
+  plan_code: string; plan_expires_at?: string | null; service_addon_expires_at?: string | null; status: string; is_published: boolean; public_display_consent: boolean;
 };
 
 type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id">;
@@ -371,7 +372,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>Free</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Public profile: <b>{shop.is_published && shop.public_display_consent ? "Published" : "Hidden"}</b></span><span>Logo: <b>Required ✓</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>FREE</b></div><div><small>QR styles</small><b>02</b></div><div><small>Shop status</small><b>Active</b></div></div>
-    <AnalyticsPanel shopId={shop.id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at}/><AnalyticsPanel shopId={shop.id}/><div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row"><img src={logoUrl(shop.logo_path)} alt="Shop logo"/><div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small><a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a></div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
