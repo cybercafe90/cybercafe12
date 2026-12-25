@@ -294,11 +294,11 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
 
 type ShopAnalytics = { total: number; today: number; daily: { date: string; visits: number }[] };
 
-function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string }) {
+function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCode: string; features: Record<string, unknown> }) {
   const [analytics, setAnalytics] = useState<ShopAnalytics | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    if (!supabase || !["starter","pro","business"].includes(planCode)) return;
+    if (!supabase || features.analytics !== true || !["starter","pro","business"].includes(planCode)) return;
     let live = true;
     void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: planCode === "starter" ? 30 : 365 }).then(({ data, error }) => {
       if (!live) return;
@@ -310,11 +310,11 @@ function AnalyticsPanel({ shopId, planCode }: { shopId: string; planCode: string
       setUnavailable(false);
     });
     return () => { live = false; };
-  }, [shopId, planCode]);
+  }, [shopId, planCode, features.analytics]);
   const maxVisits = Math.max(1, ...(analytics?.daily.map(day => day.visits) ?? [0]));
   return <section className="smartqr-form-card smartqr-analytics">
     <div className="smartqr-card-heading"><span className="smartqr-step"><QrCode size={18}/></span><div><h2>Shop scan analytics</h2><p>{planCode === "starter" ? "Last 30 days" : "Last 12 months"} · India time</p></div></div>
-    {!["starter","pro","business"].includes(planCode) ? <p className="smartqr-privacy-note">Scan analytics are included from the Starter plan (₹499/year). Upgrade to unlock privacy-friendly scan reports.</p>
+    {features.analytics !== true || !["starter","pro","business"].includes(planCode) ? <p className="smartqr-privacy-note">Scan analytics are available on plans where this feature is enabled. Check your plan details or contact support.</p>
       : unavailable ? <p className="smartqr-privacy-note">Scan analytics are temporarily unavailable. Please refresh later.</p>
       : !analytics ? <p className="smartqr-privacy-note">Loading scan activity…</p>
       : <>
@@ -479,7 +479,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Payment: <b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Awaiting payment" : "Verified"}</b></span><span>Public profile: <b>{effectivePlan !== "pending" && effectivePlan !== "expired" && shop.public_display_consent ? "Published" : "Waitlisted"}</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR access</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Locked" : "Active"}</b></div><div><small>Publication</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Waitlist" : "Published"}</b></div></div>
-    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan}/>{effectiveFeatures.priority_support === true || effectiveFeatures.assisted_setup === true ? <CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/> : <section className="smartqr-form-card smartqr-customer-support"><h2>Priority support</h2><p>Dedicated service requests are included with Pro and Business plans. Upgrade your plan to unlock priority support and request tracking.</p></section>}<div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
+    <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan} features={effectiveFeatures}/>{effectiveFeatures.priority_support === true || effectiveFeatures.assisted_setup === true ? <CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/> : <section className="smartqr-form-card smartqr-customer-support"><h2>Priority support</h2><p>Dedicated service requests are included with Pro and Business plans. Upgrade your plan to unlock priority support and request tracking.</p></section>}<div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small>{effectivePlan !== "pending" && effectivePlan !== "expired" ? <a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a> : <small>Your public link will activate after verified payment.</small>}</div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
       <button className="smartqr-primary" onClick={()=>{setEditing(v=>!v);setNotice("");}}>{editing ? "Close editor" : "Edit shop details"}</button>
