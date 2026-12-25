@@ -210,6 +210,6 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       </div>
     </div>}
     {notice && <div className="smartplans-notice" role="status">{notice}{lastOrder && <button type="button" onClick={()=>void checkStatus()} disabled={busy === "refresh"}>{busy === "refresh" ? "Checking…" : "Check payment status"}</button>}</div>}
-    <p className="smartplans-footnote">Secure Razorpay checkout · INR · No UPI PIN is requested here. Plan activation occurs only after the payment is verified by the server. Servicing is separate and does not affect your shop QR when cancelled or expired.</p>
+    <p className="smartplans-footnote">Secure Razorpay checkout · INR · No UPI PIN is requested here. Plan activation occurs only after the payment is verified by the server. Servicing is separate, prepaid for 30 days, does not auto-renew, and never affects your permanent shop QR.</p>
   </section>;
 }
