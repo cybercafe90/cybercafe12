@@ -1,3 +1,5 @@
+import { expect, test } from "@playwright/test";
+
 
 test("Smart Shop QR routes resolve and public profiles fail closed", async ({ page }) => {
   await page.goto("/smart-shop-qr");
