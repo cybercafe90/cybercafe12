@@ -17,6 +17,8 @@ type Shop = {
   plan_code: string; status: string; is_published: boolean;
 };
 
+type PublicShopProfile = Pick<Shop, "shop_name" | "slug" | "owner_name" | "phone" | "email" | "category" | "description" | "address" | "logo_path" | "facebook_url" | "instagram_url" | "whatsapp_number" | "upi_id">;
+
 type ShopForm = {
   shop_name: string; owner_name: string; phone: string; email: string;
   category: string; description: string; address: string; facebook_url: string;
@@ -49,9 +51,9 @@ function logoUrl(path: string) {
 }
 function useShopSession() {
   const [userId, setUserId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(supabase));
   useEffect(() => {
-    if (!supabase) { setLoading(false); return; }
+    if (!supabase) return;
     let live = true;
     void supabase.auth.getUser().then(({ data }) => {
       if (live) { setUserId(data.user?.id ?? null); setLoading(false); }
@@ -118,15 +120,13 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
 function Registration({ userId, onCreated }: { userId: string; onCreated: (shop: Shop) => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const preview = useMemo(() => file ? URL.createObjectURL(file) : "", [file]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const set = (key: keyof ShopForm, value: string) => setForm(old => ({...old,[key]:value}));
   useEffect(() => {
-    if (!file) { setPreview(""); return; }
-    const url = URL.createObjectURL(file); setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    return () => { if (preview) URL.revokeObjectURL(preview); };
+  }, [preview]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -275,17 +275,18 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
 }
 
 function PublicShop({ slug }: { slug: string }) {
-  const [shop, setShop] = useState<Record<string, any> | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug: undefined, shop: null, loading: Boolean(supabase)});
   useEffect(() => {
+    if (!supabase) return;
     let live = true;
-    if (!supabase) { setLoading(false); return; }
     void supabase.rpc("get_public_shop_profile", { p_slug: slug }).then(({data,error}) => {
       if (!live) return;
-      setShop(!error && data ? data as Record<string, any> : null); setLoading(false);
+      setResult({slug, shop: !error && data ? data as PublicShopProfile : null, loading: false});
     });
     return () => { live = false; };
   }, [slug]);
+  const shop = result.slug === slug ? result.shop : null;
+  const loading = result.slug !== slug || result.loading;
   if (loading) return <Shell><div className="smartqr-empty">Loading shop profile…</div></Shell>;
   if (!shop) return <Shell><div className="smartqr-public-card"><h1>Shop not found</h1><p>This shop link may be unavailable or the shop is not currently published.</p><Link className="smartqr-primary" to="/">Visit BABA'S CYBER CAFE</Link></div></Shell>;
   const logo = logoUrl(String(shop.logo_path ?? ""));
@@ -314,22 +315,22 @@ export default function SmartShopQR() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { userId, loading } = useShopSession();
-  const [shop, setShop] = useState<Shop | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [authRefresh, setAuthRefresh] = useState(0);
+  const [shopResult, setShopResult] = useState<{ userId: string; shop: Shop | null } | null>(null);
   useEffect(() => {
-    if (!userId || !supabase) { setShop(null); setChecking(false); return; }
-    let live = true; setChecking(true);
+    if (!userId || !supabase) return;
+    let live = true;
     void supabase.from("shop_profiles").select("*").eq("owner_id",userId).maybeSingle().then(({data})=>{
-      if (live) { setShop(data as Shop | null); setChecking(false); }
+      if (live) setShopResult({userId, shop:data as Shop | null});
     });
     return ()=>{live=false;};
-  },[userId,authRefresh]);
+  },[userId]);
   if (slug) return <PublicShop slug={slug}/>;
+  const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
+  const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
-    : !userId ? <AuthPanel onDone={()=>setAuthRefresh(v=>v+1)}/>
-    : shop ? <Dashboard shop={shop} onShopUpdated={setShop}/>
+    : !userId ? <AuthPanel onDone={()=>{}}/>
+    : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
     : <Registration userId={userId} onCreated={created=>{setShop(created);navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
 }
 
@@ -344,13 +345,12 @@ export function SmartShopQRAdmin() {
   const [isOwner, setIsOwner] = useState(false);
   const load = useCallback(async () => {
     if (!supabase || !userId) return;
-    setBusy(true); setNotice(""); setDenied(false);
     const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
     if (roleError || !role) {
       setBusy(false); setDenied(true); setIsOwner(false);
       setNotice("Owner access is required to manage shop listings."); return;
     }
-    setIsOwner(true);
+    setBusy(true); setNotice(""); setDenied(false); setIsOwner(true);
     const { data, error } = await supabase.from("shop_profiles").select("*").order("created_at", {ascending:false});
     setBusy(false);
     if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
