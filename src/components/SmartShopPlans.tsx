@@ -198,7 +198,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     </div>
     {servicePlan && <div className="smartplans-addon">
       <div><span className="smartplans-addon-label"><Clock3 size={15}/> OPTIONAL ADD-ON</span><h3>Monthly shop servicing</h3>
-        <p>Profile edits, QR design assistance, photo and promotional updates, basic support and a monthly scan report.</p>
+        <p>Shop profile and contact edits, QR design assistance, promotional copy updates, basic support and a monthly service summary.</p>
       </div>
       <div className="smartplans-addon-action"><b>{rupees(servicePlan.price_paise)}<small>/month</small></b>
         <button type="button" disabled={Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
