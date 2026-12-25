@@ -1,3 +1,4 @@
+import SmartShopQRControlCentre from "./SmartShopQRControlCentre";
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -472,52 +473,5 @@ export default function SmartShopQR() {
 
 
 export function SmartShopQRAdmin() {
-  const { userId, loading } = useShopSession();
-  const [rows, setRows] = useState<Shop[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [query, setQuery] = useState("");
-  const [denied, setDenied] = useState(false);
-  const [isOwner, setIsOwner] = useState(false);
-  const load = useCallback(async () => {
-    if (!supabase || !userId) return;
-    const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
-    if (roleError || !role) {
-      setBusy(false); setDenied(true); setIsOwner(false);
-      setNotice("Owner access is required to manage shop listings."); return;
-    }
-    setBusy(true); setNotice(""); setDenied(false); setIsOwner(true);
-    const { data, error } = await supabase.from("shop_profiles").select("*").order("created_at", {ascending:false});
-    setBusy(false);
-    if (error) { setDenied(true); setNotice("Could not load shop listings. Check the database policies."); return; }
-    setRows((data ?? []) as Shop[]);
-  }, [userId]);
-  useEffect(()=>{ void Promise.resolve().then(load); },[load]);
-  async function setModeration(shop: Shop, patch: Partial<Shop>) {
-    if (!supabase) return;
-    setBusy(true); setNotice("");
-    const {data,error}=await supabase.from("shop_profiles").update(patch).eq("id",shop.id).select("*").single();
-    setBusy(false);
-    if(error){setNotice(error.message);return;}
-    setRows(old=>old.map(item=>item.id===shop.id?data as Shop:item));
-    setNotice(`${shop.shop_name} updated.`);
-  }
-  const filtered = useMemo(()=>rows.filter(shop=>[shop.shop_name,shop.owner_name,shop.phone,shop.slug,shop.category].join(" ").toLowerCase().includes(query.toLowerCase())),[rows,query]);
-  if(isPreviewHost) return <Shell><div className="smartqr-empty">Preview environment: administrator sign-in and moderation are disabled.</div></Shell>;
-  if(loading) return <Shell><div className="smartqr-empty">Checking administrator session…</div></Shell>;
-  if(!userId) return <Shell><AuthPanel onDone={()=>void load()}/></Shell>;
-  return <Shell><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">ADMINISTRATION</span><h1>Smart Shop QR operations</h1><p>Review shop profiles and manage publication status.</p></div><button className="smartqr-outline" onClick={()=>void supabase?.auth.signOut()}><LogOut size={15}/> Sign out</button></div>
-    <div className="smartqr-admin-stats"><div><small>Total shops</small><b>{rows.length}</b></div><div><small>Active</small><b>{rows.filter(x=>x.status==="active").length}</b></div><div><small>Suspended</small><b>{rows.filter(x=>x.status==="suspended").length}</b></div><div><small>Published</small><b>{rows.filter(x=>x.is_published).length}</b></div></div>
-    <div className="smartqr-admin-toolbar"><input aria-label="Search shops" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search shop, owner, phone or ID…"/><span>{filtered.length} results</span><button className="smartqr-outline" onClick={()=>void load()} disabled={busy}>Refresh</button></div>
-    {notice && <div className="smartqr-notice" role="status">{notice}</div>}
-    {denied || !isOwner ? <div className="smartqr-empty">Administrator access is required. Sign in with the portal owner account.</div> :
-    <div className="smartqr-table-wrap"><table><thead><tr><th>Shop</th><th>Owner</th><th>Plan</th><th>Status</th><th>Visibility</th><th>Actions</th></tr></thead><tbody>
-      {filtered.map(shop=><tr key={shop.id}><td><b>{shop.shop_name}</b><small>{shop.slug}</small></td><td>{shop.owner_name}<small>{shop.phone}</small></td><td>{shop.plan_code}</td><td><span className={`smartqr-status status-${shop.status}`}>{shop.status}</span></td><td>{shop.is_published?"Published":"Hidden"}</td><td><div className="smartqr-admin-actions">
-        <button className="smartqr-small-button" disabled={busy} onClick={()=>void setModeration(shop,{status:shop.status==="suspended"?"active":"suspended"})}>{shop.status==="suspended"?"Reactivate":"Suspend"}</button>
-        <button className="smartqr-small-button" disabled={busy} onClick={()=>void setModeration(shop,{is_published:!shop.is_published})}>{shop.is_published?"Hide":"Publish"}</button>
-        <a className="smartqr-small-button" href={shopUrl(shop.slug)} target="_blank" rel="noreferrer">View</a>
-      </div></td></tr>)}
-      {!filtered.length && <tr><td colSpan={6} className="smartqr-empty">No shops found.</td></tr>}
-    </tbody></table></div>}
-  </Shell>;
+  return <SmartShopQRControlCentre />;
 }
