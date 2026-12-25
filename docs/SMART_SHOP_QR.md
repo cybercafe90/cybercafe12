@@ -27,7 +27,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 - New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced. Public-display consent is also required at insert and can be withdrawn at any time.
 - Logo bucket reads are public; writes/deletes are restricted to the authenticated owner's folder and the bucket enforces a 2 MB image MIME allowlist.
 - Scan events are written only by the `shop-scan` Edge Function using the service role. The service-role key is never included in frontend code.
-- The function stores only a daily HMAC of the request IP and the India-local day; raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
+- The function stores only a daily HMAC of the proxy-derived request IP and the India-local day; it prefers `cf-connecting-ip` / `x-real-ip` and does not trust the client-controlled left-most `x-forwarded-for` value. Raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
 - The analytics RPC is SECURITY INVOKER and checks shop ownership. It returns daily counts for a bounded 1–90 day window.
 - UPI deep links open a payment app; they do not confirm payment. Paid features require signed server-side payment verification.
 
@@ -37,7 +37,7 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 - `/shop/:slug`: public digital shop profile and contact/social/UPI links.
 - `/admin/smart-shop-qr`: owner-only shop directory, search, suspend/reactivate and publish/hide controls.
 - QR layouts: logo-centred and premium branded. QR URLs include `src=qr` for scan-source attribution.
-- QR exports: PNG image, SVG image endpoint and A4 print sheet using the browser's Print / Save as PDF flow. QR images are currently rendered by the QR Server image endpoint; the endpoint receives the public shop URL. Verify scans on several phone cameras and print sizes before physical production.
+- QR exports: PNG image, SVG image endpoint and A4 print sheet using the browser's Print / Save as PDF flow. QR images are currently rendered by the QR Server image endpoint; the endpoint receives the public shop URL (not private shop data). Verify scans on several phone cameras and print sizes before physical production.
 - Scan analytics: 30-day dashboard summary and daily chart, backed by `shop-scan` Edge Function and `get_shop_scan_analytics` RPC.
 - Cloudflare `.pages.dev` previews disable registration, sign-in and admin moderation because the current Pages preview build has the production Supabase public URL/key. Do not enter credentials or register accounts in a preview. Public profiles may render, but analytics is not a production-readiness test.
 
