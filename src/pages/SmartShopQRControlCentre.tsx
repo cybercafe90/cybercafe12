@@ -128,7 +128,6 @@ export default function SmartShopQRControlCentre() {
     if (!supabase || !userId || !authorized) return;
     let refreshTimer: number | undefined;
     let disposed = false;
-    setRealtimeStatus("connecting");
     const channel = supabase
       .channel("smart-shop-admin-shop-profiles")
       .on("postgres_changes", { event: "*", schema: "public", table: "shop_profiles" }, () => {
