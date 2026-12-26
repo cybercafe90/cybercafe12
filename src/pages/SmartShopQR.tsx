@@ -733,20 +733,6 @@ export default function SmartShopQR() {
     if (!userId || !supabase) return;
     const client = supabase;
     let live = true;
-    void client.auth.getUser().then(async ({ data }) => {
-      const username = data.user?.user_metadata?.smart_shop_username;
-      if (!live || typeof username !== "string") return;
-      const { error } = await client.functions.invoke("smart-shop-auth", {
-        body: { action: "claim_username" },
-      });
-      if (error && live) console.warn("Smart Shop username activation needs attention.");
-    });
-    return () => { live = false; };
-  }, [userId]);
-  useEffect(() => {
-    if (!userId || !supabase) return;
-    const client = supabase;
-    let live = true;
     void (async () => {
       const [{ data: existing, error: lookupError }, { data: authData }] = await Promise.all([
         client.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle(),
