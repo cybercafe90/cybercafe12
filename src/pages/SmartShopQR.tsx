@@ -769,7 +769,6 @@ export default function SmartShopQR() {
   const [bootstrapError, setBootstrapError] = useState("");
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const [showLogin, setShowLogin] = useState(false);
-  if (isPreviewHost && !slug) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration, sign-in and password recovery are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   useEffect(() => {
     if (isPreviewHost || !userId || !supabase) return;
     let live = true;
@@ -866,6 +865,7 @@ export default function SmartShopQR() {
     });
     return () => { live = false; };
   }, [userId, bootstrapAttempt]);
+  if (isPreviewHost && !slug) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration, sign-in and password recovery are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   if (slug) return <PublicShop slug={slug}/>;
   if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
