@@ -21,7 +21,7 @@ additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babac
 [auth.email]
 enabled = true
 double_confirm_changes = true
-enable_confirmations = false
+enable_confirmations = true
 max_frequency = "1m"
 secure_password_change = false
 
@@ -79,7 +79,6 @@ verify_jwt = false
 
 [functions.admin-delete-application]
 verify_jwt = true
-
 
 [auth.email.template.confirmation]
 subject = "Confirm your email address"
