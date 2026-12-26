@@ -145,7 +145,7 @@ Deno.serve(async (request) => {
       const username = requestedUsername ?? metadataUsername ?? mapped?.username ?? null
       if (!username) return response(request, { error: 'Choose your username before completing shop registration.', code: 'USERNAME_REQUIRED' }, 409)
 
-      const baseSlug = shopName.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+      const baseSlug = shopName.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 57) || 'shop'
       const slug = baseSlug + '-' + user.id.slice(0, 12)
       const { data: shop, error: registrationError } = await admin.rpc('complete_smart_shop_registration', {
