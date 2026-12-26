@@ -130,6 +130,7 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
         if (error) throw error;
         if (!data.session && data.user?.identities?.length === 0) {
           setMode("login");
+          setUsername(email.trim().toLowerCase());
           throw new Error("An account already exists for this email. Sign in with your email and password instead of registering again.");
         }
         setUsername(normalizedUsername);
@@ -175,7 +176,7 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
       {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
       {mode !== "recovery" && mode !== "verify" && <>
         <label>{mode === "register" ? "Choose username" : "Username or email"}
-          <input type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder={mode === "register" ? "e.g. myshop_01" : "username or you@example.com"}/>
+          <input type="text" autoComplete="username" minLength={3} maxLength={mode === "register" ? 24 : 254} pattern={mode === "register" ? "[A-Za-z0-9_]{3,24}" : undefined} required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder={mode === "register" ? "e.g. myshop_01" : "username or you@example.com"}/>
         </label>
         <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
       </>}
@@ -207,7 +208,7 @@ function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDra
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!consent) return setNotice("Please confirm that you are authorised to register this shop.");
-    if (!/^\\+?[0-9]{10,15}$/.test(form.phone.replace(/[\\s()-]/g, ""))) return setNotice("Enter a valid business phone number.");
+    if (!/^\+?[0-9]{10,15}$/.test(form.phone.replace(/[\s()-]/g, ""))) return setNotice("Enter a valid business phone number.");
     if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
     if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Social links must be valid http or https URLs.");
     if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
@@ -708,8 +709,8 @@ export default function SmartShopQR() {
       const draft = rawDraft as Partial<RegistrationDraft>;
       const shopName = typeof draft.shop_name === "string" ? draft.shop_name.trim() : "";
       const ownerName = typeof draft.owner_name === "string" ? draft.owner_name.trim() : "";
-      const phone = typeof draft.phone === "string" ? draft.phone.replace(/[\\s()-]/g, "") : "";
-      if (shopName.length < 2 || ownerName.length < 2 || !/^\\+?[0-9]{10,15}$/.test(phone) || draft.public_display_consent !== true) {
+      const phone = typeof draft.phone === "string" ? draft.phone.replace(/[\s()-]/g, "") : "";
+      if (shopName.length < 2 || ownerName.length < 2 || !/^\+?[0-9]{10,15}$/.test(phone) || draft.public_display_consent !== true) {
         setShopResult({ userId, shop: null }); return;
       }
       const { data: created, error: createError } = await supabase.from("shop_profiles").insert({
