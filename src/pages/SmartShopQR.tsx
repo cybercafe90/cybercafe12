@@ -43,18 +43,6 @@ const qrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?siz
 const svgQrUrl = (slug: string) => `https://api.qrserver.com/v1/create-qr-code/?size=900x900&ecc=H&qzone=4&format=svg&data=${encodeURIComponent(qrTargetUrl(slug))}`;
 
 function cleanPhone(value: string) { return value.replace(/[^0-9]/g, ""); }
-function slugify(value: string) {
-  return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 61);
-}
-function validGoogleReviewsUrl(value: string) {
-  if (!value.trim()) return true;
-  try {
-    const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:")
-      && ["g.page","maps.app.goo.gl","google.com","www.google.com","search.google.com"].includes(url.hostname.toLowerCase());
-  } catch { return false; }
-}
 function validHttpUrl(value: string) {
   if (!value.trim()) return true;
   try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:"; }
