@@ -684,7 +684,7 @@ function PublicShop({ slug }: { slug: string }) {
   useEffect(() => {
     if (!supabase) { setResult({slug, shop: null, loading: false}); return; }
     let live = true;
-    void supabase.rpc("get_public_shop_profile", { p_slug: slug }).then(({data,error}) => {
+    void Promise.resolve(supabase.rpc("get_public_shop_profile", { p_slug: slug })).then(({data,error}) => {
       if (!live) return;
       setResult({slug, shop: !error && data ? data as PublicShopProfile : null, loading: false});
     }).catch(() => {
@@ -694,7 +694,7 @@ function PublicShop({ slug }: { slug: string }) {
   }, [slug]);
   useEffect(() => {
     if (isPreviewHost || !supabase) return;
-    void supabase.functions.invoke("shop-scan", { body: { slug, source } }).catch(() => {
+    void Promise.resolve(supabase.functions.invoke("shop-scan", { body: { slug, source } })).catch(() => {
       // Public profile rendering must not fail when optional analytics is unavailable.
     });
   }, [slug, source]);
