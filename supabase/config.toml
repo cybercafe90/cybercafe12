@@ -21,7 +21,7 @@ additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babac
 [auth.email]
 enabled = true
 double_confirm_changes = true
-enable_confirmations = true
+enable_confirmations = false
 max_frequency = "1m"
 secure_password_change = false
 
