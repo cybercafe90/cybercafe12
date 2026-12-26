@@ -27,6 +27,8 @@ type ShopForm = {
   instagram_url: string; whatsapp_number: string; upi_id: string;
 };
 
+type RegistrationDraft = ShopForm & { public_display_consent: boolean };
+
 const emptyForm: ShopForm = {
   shop_name: "", owner_name: "", phone: "", email: "", category: "Grocery",
   description: "", address: "", facebook_url: "", instagram_url: "",
@@ -91,7 +93,7 @@ function Shell({ children }: { children: ReactNode }) {
   <footer className="smartqr-footer">BABA'S SMART SHOP QR · Powered by BABA'S CYBER CAFE · Srinagar, J&amp;K</footer></main>;
 }
 
-function AuthPanel({ onDone }: { onDone: () => void }) {
+function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: RegistrationDraft }) {
   const [mode, setMode] = useState<"register" | "login" | "recovery" | "verify">("register");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -121,11 +123,15 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
           email: email.trim().toLowerCase(),
           password,
           options: {
-            data: { smart_shop_username: normalizedUsername },
+            data: { smart_shop_username: normalizedUsername, ...(draft ? { smart_shop_registration_draft: draft } : {}) },
             emailRedirectTo: origin + "/smart-shop-qr",
           },
         });
         if (error) throw error;
+        if (!data.session && data.user?.identities?.length === 0) {
+          setMode("login");
+          throw new Error("An account already exists for this email. Sign in with your email and password instead of registering again.");
+        }
         setUsername(normalizedUsername);
         setPassword("");
         if (data.session) {
@@ -136,18 +142,18 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
         }
       } else {
         const normalizedUsername = username.trim().toLowerCase();
-        const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
-          body: { action: "login", username: normalizedUsername, password },
-        });
-        if (error) throw error;
-        if (!data?.session?.access_token || !data?.session?.refresh_token) {
-          throw new Error("Sign-in could not be completed. Please try again.");
+        if (normalizedUsername.includes("@")) {
+          const { error } = await supabase.auth.signInWithPassword({ email: normalizedUsername, password });
+          if (error) throw error;
+        } else {
+          const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
+            body: { action: "login", username: normalizedUsername, password },
+          });
+          if (error) throw error;
+          if (!data?.session?.access_token || !data?.session?.refresh_token) throw new Error("Sign-in could not be completed. Please try again.");
+          const { error: sessionError } = await supabase.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
+          if (sessionError) throw sessionError;
         }
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: data.session.access_token,
-          refresh_token: data.session.refresh_token,
-        });
-        if (sessionError) throw sessionError;
         onDone();
       }
     } catch (error) {
@@ -168,8 +174,8 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
     <form className="smartqr-form" onSubmit={submit}>
       {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
       {mode !== "recovery" && mode !== "verify" && <>
-        <label>{mode === "register" ? "Choose username" : "Username"}
-          <input type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="e.g. myshop_01"/>
+        <label>{mode === "register" ? "Choose username" : "Username or email"}
+          <input type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder={mode === "register" ? "e.g. myshop_01" : "username or you@example.com"}/>
         </label>
         <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
       </>}
@@ -187,6 +193,61 @@ function AuthPanel({ onDone }: { onDone: () => void }) {
       {mode === "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("After confirming your email, sign in with your chosen username and password.");setPassword("");}}>Back to sign in</button>}
     </div>
     <p className="smartqr-privacy-note">Your password is securely processed by Supabase Auth. It is never included in welcome emails or stored in the Smart Shop profile database.</p>
+  </section></div>;
+}
+
+
+function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDraft) => void }) {
+  const [form, setForm] = useState<ShopForm>(emptyForm);
+  const [consent, setConsent] = useState(false);
+  const [review, setReview] = useState(false);
+  const [notice, setNotice] = useState("");
+  const set = (key: keyof ShopForm, value: string) => setForm(old => ({ ...old, [key]: value }));
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!consent) return setNotice("Please confirm that you are authorised to register this shop.");
+    if (!/^\\+?[0-9]{10,15}$/.test(form.phone.replace(/[\\s()-]/g, ""))) return setNotice("Enter a valid business phone number.");
+    if (form.whatsapp_number && !/^[0-9]{10,15}$/.test(cleanPhone(form.whatsapp_number))) return setNotice("WhatsApp number must contain 10–15 digits.");
+    if (!validHttpUrl(form.facebook_url) || !validHttpUrl(form.instagram_url)) return setNotice("Social links must be valid http or https URLs.");
+    if (form.upi_id && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(form.upi_id)) return setNotice("Enter a valid UPI ID, or leave it blank.");
+    setNotice("");
+    setReview(true);
+  }
+
+  if (review) return <div className="smartqr-auth-wrap smartqr-onboarding-review"><section className="smartqr-form-card">
+    <span className="smartqr-eyebrow">STEP 2 OF 3 · REVIEW</span><h1>Review your shop details</h1>
+    <p>Confirm the information before creating your secure owner account.</p>
+    <div className="smartqr-review-list">
+      <p><b>Shop name</b><span>{form.shop_name}</span></p><p><b>Owner</b><span>{form.owner_name}</span></p>
+      <p><b>Business phone</b><span>{form.phone}</span></p><p><b>Category</b><span>{form.category}</span></p>
+      <p><b>Address</b><span>{form.address || "Not provided"}</span></p><p><b>Description</b><span>{form.description || "Not provided"}</span></p>
+      <p><b>Contact email</b><span>{form.email || "Not provided"}</span></p>
+      <p><b>WhatsApp</b><span>{form.whatsapp_number || "Not provided"}</span></p><p><b>UPI ID</b><span>{form.upi_id || "Not provided"}</span></p>
+    </div>
+    <div className="smartqr-auth-links"><button type="button" className="smartqr-outline" onClick={()=>setReview(false)}>Edit details</button>
+      <button type="button" className="smartqr-primary" onClick={()=>onContinue({ ...form, public_display_consent: true })}>Continue to account setup</button></div>
+  </section></div>;
+
+  return <div className="smartqr-auth-wrap smartqr-onboarding-start"><section className="smartqr-form-card">
+    <span className="smartqr-eyebrow">STEP 1 OF 3 · PERSONAL & SHOP DETAILS</span><h1>Register your shop</h1>
+    <p>Enter your owner and shop details first. You will review them before creating your account.</p>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>Shop / business name *<input required minLength={2} maxLength={100} value={form.shop_name} onChange={e=>set("shop_name",e.target.value)} placeholder="Enter your shop name"/></label>
+      <label>Owner full name *<input required minLength={2} maxLength={100} value={form.owner_name} onChange={e=>set("owner_name",e.target.value)} placeholder="Full name"/></label>
+      <label>Business phone number *<input required type="tel" value={form.phone} onChange={e=>set("phone",e.target.value)} placeholder="+91 98765 43210"/></label>
+      <label>Business category *<select required value={form.category} onChange={e=>set("category",e.target.value)}>{categories.map(v=><option key={v}>{v}</option>)}</select></label>
+      <label>Shop address *<textarea required rows={2} maxLength={300} value={form.address} onChange={e=>set("address",e.target.value)} placeholder="Area, city, district"/></label>
+      <label>Short description<textarea rows={3} maxLength={600} value={form.description} onChange={e=>set("description",e.target.value)} placeholder="Describe your shop and services"/></label>
+      <label>Public contact email (optional)<input type="email" value={form.email} onChange={e=>set("email",e.target.value)} placeholder="Customer contact email"/></label>
+      <div className="smartqr-two-col"><label>WhatsApp number<input type="tel" value={form.whatsapp_number} onChange={e=>set("whatsapp_number",e.target.value)} placeholder="91XXXXXXXXXX"/></label>
+        <label>UPI ID<input value={form.upi_id} onChange={e=>set("upi_id",e.target.value)} placeholder="name@bank"/></label></div>
+      <label>Facebook URL<input type="url" value={form.facebook_url} onChange={e=>set("facebook_url",e.target.value)} placeholder="https://facebook.com/yourshop"/></label>
+      <label>Instagram URL<input type="url" value={form.instagram_url} onChange={e=>set("instagram_url",e.target.value)} placeholder="https://instagram.com/yourshop"/></label>
+      <label className="smartqr-consent-check"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} required/><span>I confirm that I own or am authorised to represent this shop, and agree to public display of the details I provide. I can hide the profile later.</span></label>
+      {notice && <div className="smartqr-notice is-error" role="alert">{notice}</div>}
+      <button className="smartqr-primary" type="submit"><Store size={17}/> Review and continue</button>
+    </form>
   </section></div>;
 }
 
@@ -617,6 +678,7 @@ export default function SmartShopQR() {
   const navigate = useNavigate();
   const { userId, loading } = useShopSession();
   const [shopResult, setShopResult] = useState<{ userId: string; shop: Shop | null } | null>(null);
+  const [registrationDraft, setRegistrationDraft] = useState<RegistrationDraft | null>(null);
   useEffect(() => {
     if (!userId || !supabase) return;
     let live = true;
@@ -633,11 +695,47 @@ export default function SmartShopQR() {
   useEffect(() => {
     if (!userId || !supabase) return;
     let live = true;
-    void supabase.from("shop_profiles").select("*").eq("owner_id",userId).maybeSingle().then(({data})=>{
-      if (live) setShopResult({userId, shop:data as Shop | null});
-    });
-    return ()=>{live=false;};
-  },[userId]);
+    void (async () => {
+      const [{ data: existing, error: lookupError }, { data: authData }] = await Promise.all([
+        supabase.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle(),
+        supabase.auth.getUser(),
+      ]);
+      if (!live) return;
+      if (lookupError) { setShopResult({ userId, shop: null }); return; }
+      if (existing) { setShopResult({ userId, shop: existing as Shop }); return; }
+      const rawDraft = authData.user?.user_metadata?.smart_shop_registration_draft;
+      if (!rawDraft || typeof rawDraft !== "object") { setShopResult({ userId, shop: null }); return; }
+      const draft = rawDraft as Partial<RegistrationDraft>;
+      const shopName = typeof draft.shop_name === "string" ? draft.shop_name.trim() : "";
+      const ownerName = typeof draft.owner_name === "string" ? draft.owner_name.trim() : "";
+      const phone = typeof draft.phone === "string" ? draft.phone.replace(/[\\s()-]/g, "") : "";
+      if (shopName.length < 2 || ownerName.length < 2 || !/^\\+?[0-9]{10,15}$/.test(phone) || draft.public_display_consent !== true) {
+        setShopResult({ userId, shop: null }); return;
+      }
+      const { data: created, error: createError } = await supabase.from("shop_profiles").insert({
+        owner_id: userId, shop_name: shopName,
+        slug: (slugify(shopName).slice(0, 57) || "shop") + "-" + userId.slice(0, 12),
+        owner_name: ownerName, phone,
+        email: typeof draft.email === "string" && draft.email.trim() ? draft.email.trim() : authData.user?.email ?? null,
+        category: categories.includes(String(draft.category)) ? draft.category : "Other",
+        description: typeof draft.description === "string" ? draft.description.trim().slice(0, 600) : "",
+        address: typeof draft.address === "string" ? draft.address.trim().slice(0, 300) : "",
+        facebook_url: typeof draft.facebook_url === "string" && validHttpUrl(draft.facebook_url) ? draft.facebook_url.trim() || null : null,
+        instagram_url: typeof draft.instagram_url === "string" && validHttpUrl(draft.instagram_url) ? draft.instagram_url.trim() || null : null,
+        whatsapp_number: typeof draft.whatsapp_number === "string" && /^[0-9]{10,15}$/.test(cleanPhone(draft.whatsapp_number)) ? cleanPhone(draft.whatsapp_number) : null,
+        upi_id: typeof draft.upi_id === "string" && /^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(draft.upi_id) ? draft.upi_id.trim() : null,
+        plan_code: "free", public_display_consent: true,
+      }).select("*").single();
+      if (!live) return;
+      if (createError) {
+        const { data: recovered } = await supabase.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle();
+        if (live) setShopResult({ userId, shop: recovered as Shop | null }); return;
+      }
+      await supabase.auth.updateUser({ data: { smart_shop_registration_draft: null } });
+      if (live) setShopResult({ userId, shop: created as Shop });
+    })();
+    return () => { live = false; };
+  }, [userId]);
   if (slug) return <PublicShop slug={slug}/>;
   if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
@@ -645,7 +743,7 @@ export default function SmartShopQR() {
   if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
   if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
-    : !userId ? <AuthPanel onDone={()=>{}}/>
+    : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
     : <Registration userId={userId} onCreated={created=>{setShopResult({userId,shop:created});navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
 }
