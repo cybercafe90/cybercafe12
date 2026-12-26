@@ -216,8 +216,8 @@ export default function SmartShopQRControlCentre() {
         return;
       }
     }
-    setNotice(shop.shop_name + " and its associated Smart Shop QR records were permanently deleted.");
     await load();
+    setNotice(shop.shop_name + " and its associated Smart Shop QR records were permanently deleted.");
   }
 
   async function createTicket(event: FormEvent) {
