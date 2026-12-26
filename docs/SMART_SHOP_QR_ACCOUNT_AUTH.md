@@ -1,18 +1,37 @@
-# Smart Shop QR account authentication
+# Smart Shop QR account authentication and migration
 
-## Registration and sign-in
+## Customer onboarding
 
-- Registration uses Supabase Auth's standard email/password signup and requires email confirmation when enabled in the project's Auth settings.
-- The selected username is stored as signup metadata and is not treated as a verified username until the email is confirmed.
-- After a verified session is established, the frontend calls the `smart-shop-auth` Edge Function to claim the username.
+1. **Register My Shop** opens the personal and shop details form before account creation.
+2. The customer reviews and confirms the details.
+3. The customer enters an account email, username and password.
+4. Supabase Auth sends the email verification link to `/smart-shop-qr`.
+5. After verification, the `smart-shop-auth` Edge Function completes the registration through a service-role-only PostgreSQL RPC. Username assignment and shop creation run in one database transaction.
+6. The customer lands in the shop dashboard and can choose the Free, Basic, Starter, Pro or Business plan.
+
+The registration draft is kept in the verified Auth user's metadata until server completion succeeds. A retry is safe: the database RPC is idempotent and returns an existing shop rather than overwriting it.
+
+## Backward-compatible migration
+
+- Existing Supabase Auth users, passwords, email-verification state, shop profiles, QR slugs, payments and subscriptions are preserved.
+- Existing usernames in Auth metadata are backfilled into `public.smart_shop_usernames`; collisions are skipped for manual resolution instead of renaming accounts.
+- Existing accounts without a username are prompted to choose one after signing in.
+- Existing accounts without a shop profile can complete the new shop-details form without creating another Auth account.
+- The migration adds a unique owner index only after checking for duplicate `shop_profiles.owner_id` values. If duplicates exist, it stops and requires manual reconciliation; it never deletes or merges customer data.
+- No password is migrated, reset or emailed in plaintext.
+
+## Authentication and server
+
 - Usernames are normalized to lowercase and must contain 3–24 letters, digits or underscores.
-- Username mappings are stored in `public.smart_shop_usernames`. RLS is enabled and direct access is revoked from `anon` and `authenticated`; only the service role can access the mapping.
-- Sign-in accepts username and password. The Edge Function resolves the username to the private Auth email and delegates password verification to Supabase Auth.
-- Login and username-claim attempts are rate-limited through the existing `consume_rate_limit` infrastructure. IP and username identifiers are hashed before persistence.
+- Username mappings have RLS enabled; direct access is revoked from `anon` and `authenticated`. Only the service role can access the mapping.
+- `smart-shop-auth` manually validates bearer sessions for authenticated actions. Gateway JWT verification remains disabled because the function also supports public username/password login.
+- Login and registration attempts are rate-limited through the existing shared rate-limit infrastructure.
+- Password verification and hashing remain inside Supabase Auth.
+- Shop registration is validated server-side and persisted through `public.complete_smart_shop_registration`, a service-role-only SECURITY DEFINER RPC with a fixed search path.
 
 ## Welcome email
 
-After email confirmation and successful username activation, the server sends a short Resend welcome email:
+After successful account and shop setup, the server sends a short Resend welcome email:
 
 - Welcome!
 - Greetings from BABA'S CYBER CAFE.
@@ -21,7 +40,7 @@ After email confirmation and successful username activation, the server sends a 
 - Login URL: https://babacybercafe.in/smart-shop-qr
 - Thank you.
 
-The actual password is never included in the email, database, logs, or welcome-email status record. The Password line contains a single-use Supabase Auth recovery link so the customer can securely set or reset their password. Password verification and hashing remain inside Supabase Auth. Password recovery continues through Supabase's secure email-reset flow and requires the registered email address.
+The actual password is never included in email, database, logs or registration metadata. The password line contains a single-use Supabase Auth recovery link.
 
 ## Required server configuration
 
@@ -32,11 +51,15 @@ The actual password is never included in the email, database, logs, or welcome-e
 - `RESEND_API_KEY`
 - `EMAIL_FROM`
 
-Keep all values server-side in Supabase Edge Function secrets. Do not add them to any `VITE_*` or `NEXT_PUBLIC_*` environment variable.
+Keep all values server-side in Supabase Edge Function secrets. Never add them to `VITE_*` or `NEXT_PUBLIC_*` variables.
 
 ## Deployment order
 
-1. Apply `20261226013000_smart_shop_username_auth.sql`.
-2. Deploy `smart-shop-auth` with gateway JWT verification disabled because it supports both public username/password login and authenticated username activation. The function verifies bearer sessions for the activation action and rate-limits login itself.
-3. Deploy the frontend build.
-4. Test email confirmation, username activation, duplicate username handling, username login, password recovery, rate limits and Resend delivery in a non-production environment before enabling the flow on the live domain.
+1. Apply the existing username mapping migration `20261226013000_smart_shop_username_auth.sql`.
+2. Apply `20261226120000_smart_shop_legacy_registration_bridge.sql`.
+3. Verify the Auth redirect allow-list contains `https://babacybercafe.in/smart-shop-qr`.
+4. Confirm the required Edge Function secrets exist, then deploy `smart-shop-auth`.
+5. Deploy the frontend after the database and Edge Function are ready.
+6. Test a new registration, existing verified account, legacy account with and without a shop profile, username conflict, email delivery, payment checkout, publication and QR scanning before production rollout.
+
+All migrations are additive and preserve legacy records. Production deployment is a separate approved release step.
