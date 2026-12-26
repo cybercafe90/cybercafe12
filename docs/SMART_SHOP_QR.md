@@ -1,8 +1,10 @@
 # BABA'S SMART SHOP QR — implementation notes
 
-## Scope and deployment boundary
+## Scope and production state
 
-This feature is developed on `feature/smart-shop-qr`. The production branch `main`, live Cloudflare Pages deployment, and live Supabase database are not changed by these commits. All SQL files are migrations for review; they have not been applied. The Edge Function source is committed but has not been deployed.
+This feature is part of the production React 19 + Vite + TypeScript application. The fresh-onboarding implementation was merged to `main` in commit `ebd9d2496f04ad5bb5ad5afe371d42076dc84cf6`. The production migration `20261226110000_smart_shop_fresh_onboarding_reset` has been applied to the configured Supabase project. Cloudflare's production deployment workflow must be checked after each main-branch change; a successful preview is not proof of a successful production deployment.
+
+The production database was checked during the 2026-12-26 audit: 2 shop profiles, 0 published profiles, 2 suspended/unpublished profiles, 1 username mapping, 1 QR scan event, 0 payment orders, 0 subscriptions and 0 archived revisions. No customer profile was reset or deleted by deployment. A profile revision is created only when an eligible owner submits fresh details.
 
 ## Existing application fit
 
@@ -11,9 +13,9 @@ The current portal is React 19 + Vite + TypeScript + React Router with Supabase 
 ## Confirmed product rules
 
 - One shop per authenticated account, enforced by a unique database index.
-- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
+- Shop logo is optional in the current registration form. When supplied, it must be JPG/PNG/WebP, maximum 2 MB, and is stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
 - Public display consent is stored in the database with a server-generated acceptance timestamp. Owners can withdraw consent; the public profile RPC then stops returning the shop profile.
-- Registration defaults to the Free plan. Paid plan prices and checkout are not activated.
+- New registrations start as `pending_payment`, unpublished and on the Free placeholder plan. Basic, Starter, Pro and Business annual plans are available from the live catalogue; current fallback display prices are ₹299, ₹499, ₹999 and ₹1,999 respectively. The owner can update catalogue prices in Admin → Subscriptions. The server-side checkout validates the live catalogue and the verified Razorpay webhook remains the publication gate.
 - Public profile fields are only displayed after the owner accepts the public-display consent in registration. Consent is persisted and can be withdrawn from the dashboard.
 
 ## Domain portability
@@ -24,9 +26,9 @@ A shop's permanent identity is its UUID plus stable `slug`. The QR target is gen
 
 - Raw shop rows are not publicly selectable. Public pages call `get_public_shop_profile(slug)`, which returns an explicit allowlist.
 - Owners can edit their own public details but cannot change owner, plan, status or publication state through customer requests.
-- New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced. Public-display consent is also required at insert and can be withdrawn at any time.
+- New customer profiles are created as Free, `pending_payment` and unpublished by the service-role registration RPC. Public-display consent is required at registration and can be withdrawn. Customer-side writes cannot control subscription or publication state.
 - Logo bucket reads are public; writes/deletes are restricted to the authenticated owner's folder and the bucket enforces a 2 MB image MIME allowlist.
-- Scan events are written only by the `shop-scan` Edge Function using the service role. The service-role key is never included in frontend code.
+- Scan events are written only by the `shop-scan` Edge Function using the service role. The function is deployed as active version 3 with gateway JWT verification disabled; the endpoint validates the slug, checks the published shop, restricts browser origins and stores only a daily HMAC visitor hash. The service-role key is never included in frontend code.
 - The function stores only a daily HMAC of the proxy-derived request IP and the India-local day; it prefers `cf-connecting-ip` / `x-real-ip` and does not trust the client-controlled left-most `x-forwarded-for` value. Raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
 - The analytics RPC is SECURITY INVOKER and checks shop ownership. It returns daily counts for a bounded 1–90 day window.
 - UPI deep links open a payment app; they do not confirm payment. Paid features require signed server-side payment verification.
