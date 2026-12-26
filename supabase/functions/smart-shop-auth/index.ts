@@ -98,8 +98,9 @@ Deno.serve(async (request) => {
       const user = await currentUser(request)
       if (!user?.id || !user.email || !user.email_confirmed_at)
         return response(request, { error: 'Please verify your email address before completing account setup.' }, 401)
-      const username = normalizeUsername(user.user_metadata?.smart_shop_username)
-      if (!username) return response(request, { error: 'No valid registration username is attached to this account.' }, 400)
+      const requestedUsername = normalizeUsername(body.username)
+      const username = requestedUsername ?? normalizeUsername(user.user_metadata?.smart_shop_username)
+      if (!username) return response(request, { error: 'Choose a valid username to finish account setup.' }, 400)
 
       const [ipAllowed, userAllowed] = await Promise.all([
         checkRateLimit(admin, request, 'smart-shop-claim-ip', 'all', 8, 60),
@@ -119,6 +120,13 @@ Deno.serve(async (request) => {
         if (insertError?.code === '23505')
           return response(request, { error: 'That username is already taken. Sign in with your email and choose a different username through support.' }, 409)
         if (insertError) throw new Error('Username could not be saved. Please retry.')
+      }
+
+      if (requestedUsername && user.user_metadata?.smart_shop_username !== requestedUsername) {
+        const { error: metadataError } = await admin.auth.admin.updateUserById(user.id, {
+          user_metadata: { ...user.user_metadata, smart_shop_username: requestedUsername },
+        })
+        if (metadataError) throw new Error('Username could not be saved to the account.')
       }
 
       let welcomeEmailSent = false
