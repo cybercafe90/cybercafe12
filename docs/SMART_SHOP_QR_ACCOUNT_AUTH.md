@@ -13,7 +13,7 @@
 ## Backward compatibility
 
 - Existing Auth users, email verification and password hashes remain unchanged.
-- Existing shop profiles, QR slugs, payment orders and subscriptions are not deleted or overwritten.
+- Existing Auth accounts, username mappings, payment orders, subscriptions, scan events and audit history are preserved. Eligible suspended/archived unpublished shop rows are updated in place only after the old profile is snapshotted in the private archive. Active or published profiles are not overwritten.
 - Existing usernames are backfilled from legacy Auth metadata. Collisions are skipped for manual review.
 - Existing accounts without a username can set one after signing in.
 - Existing accounts without a shop profile can finish the registration form using their existing verified account.
@@ -26,12 +26,20 @@
 - Username login delegates password verification to Supabase Auth and uses shared rate limits.
 - Registration validation is server-side. A service-role-only SECURITY DEFINER RPC with a fixed search path creates the username mapping and pending shop profile in one transaction.
 - The RPC is idempotent and returns an existing profile rather than overwriting it.
-- New profiles are always `pending_payment`, unpublished, and on the legacy Free placeholder plan. The current Razorpay webhook remains the only paid activation path.
+- New and refreshed profiles are always `pending_payment`, unpublished, and on the Free placeholder plan. The current Razorpay webhook remains the only paid activation path.
 - Passwords are never stored in application tables or sent in plaintext email.
 
 ## Email
 
 After successful account/shop completion, Resend sends the approved short welcome email with the username and a single-use Supabase Auth password setup link. The login URL is `https://babacybercafe.in/smart-shop-qr`.
+
+## Production deployment record
+
+- PR #193 merged to `main` as `ebd9d2496f04ad5bb5ad5afe371d42076dc84cf6`.
+- Production migration `20261226110000_smart_shop_fresh_onboarding_reset` applied.
+- `smart-shop-auth` active version 1; `smart-shop-checkout` active version 3; `razorpay-webhook` active version 32.
+- Database permission checks confirmed that anon/authenticated cannot read `shop_profile_revisions` or execute the registration RPC; service_role can.
+- Production inventory at audit time: 2 suspended/unpublished profiles, 0 published profiles, 1 username mapping, 1 QR scan event, 0 payment orders, 0 subscriptions, 0 archived revisions. No old profile has been reset yet.
 
 ## Required server secrets
 
