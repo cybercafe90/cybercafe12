@@ -320,7 +320,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     try {
       const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
-      if (existing) throw new Error("This account already has a registered shop. Sign in to manage it.");
+      if (existing && !(existing.status === "suspended" && !existing.is_published)) throw new Error("This account already has an active shop. Sign in to manage it.");
       if (file && path) {
         const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
         if (uploadError) throw uploadError;
@@ -766,7 +766,14 @@ export default function SmartShopQR() {
       ]);
       if (!live) return;
       if (lookupError) { setShopResult({ userId, shop: null }); return; }
-      if (existing) { setShopResult({ userId, shop: existing as Shop }); return; }
+      if (existing) {
+        if (existing.status === "suspended" && !existing.is_published) {
+          setShopResult({ userId, shop: null });
+          return;
+        }
+        setShopResult({ userId, shop: existing as Shop });
+        return;
+      }
       const rawDraft = authData.user?.user_metadata?.smart_shop_registration_draft;
       if (!rawDraft || typeof rawDraft !== "object") { setShopResult({ userId, shop: null }); return; }
       const draft = rawDraft as Partial<RegistrationDraft>;
