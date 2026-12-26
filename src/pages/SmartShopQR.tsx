@@ -73,12 +73,20 @@ function logoUrl(path: string | null) {
 }
 function useShopSession() {
   const [userId, setUserId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(Boolean(supabase));
+  const [loading, setLoading] = useState(Boolean(supabase) && !isPreviewHost);
   useEffect(() => {
-    if (!supabase) return;
+    if (isPreviewHost || !supabase) {
+      setUserId(null);
+      setLoading(false);
+      return;
+    }
     let live = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (live) { setUserId(data.user?.id ?? null); setLoading(false); }
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!live) return;
+      setUserId(error ? null : data.user?.id ?? null);
+      setLoading(false);
+    }).catch(() => {
+      if (live) { setUserId(null); setLoading(false); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (live) setUserId(session?.user.id ?? null);
@@ -97,8 +105,8 @@ function Shell({ children }: { children: ReactNode }) {
   <footer className="smartqr-footer">BABA'S SMART SHOP QR · Powered by BABA'S CYBER CAFE · Srinagar, J&amp;K</footer></main>;
 }
 
-function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: RegistrationDraft }) {
-  const [mode, setMode] = useState<"register" | "login" | "recovery" | "verify">("register");
+function AuthPanel({ onDone, draft, initialMode = "register" }: { onDone: () => void; draft?: RegistrationDraft; initialMode?: "register" | "login" }) {
+  const [mode, setMode] = useState<"register" | "login" | "recovery" | "resend" | "verify">(initialMode);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -118,6 +126,15 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
         });
         if (error) throw error;
         setNotice("If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.");
+      } else if (mode === "resend") {
+        const normalizedEmail = email.trim().toLowerCase();
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+          options: { emailRedirectTo: origin + "/smart-shop-qr" },
+        });
+        if (error) throw error;
+        setNotice("A fresh verification link has been sent. Open the newest email link to finish account setup.");
       } else if (mode === "register") {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
@@ -166,30 +183,36 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
 
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
     <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
-    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : mode === "verify" ? "Verify your email" : "Welcome back"}</h1>
+    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : mode === "resend" ? "Resend verification email" : mode === "verify" ? "Verify your email" : "Welcome back"}</h1>
     <p>{mode === "recovery"
       ? "Enter your registered email. We will send a secure password-reset link."
-      : mode === "verify"
-        ? "Confirm the email address you used during registration. This protects your account and username."
-        : "Create your account with email and password. After email verification, you will choose your username."}</p>
+      : mode === "resend"
+        ? "Enter the email address used during registration. We will send a fresh confirmation link."
+        : mode === "verify"
+          ? "Confirm the email address you used during registration. This protects your account and username."
+          : "Create your account with email and password. After email verification, you will choose your username."}</p>
     <form className="smartqr-form" onSubmit={submit}>
-      {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
+      {(mode === "register" || mode === "recovery" || mode === "resend") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
       {mode === "login" && <label>Username or email
         <input type="text" autoComplete="username" minLength={3} maxLength={254} required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="username or you@example.com"/>
       </label>}
-      {mode !== "recovery" && mode !== "verify" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
+      {mode !== "recovery" && mode !== "resend" && mode !== "verify" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
       {mode !== "verify" && <button className="smartqr-primary" disabled={busy || !supabase}>
         {busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>}
-        {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : "Sign in"}
+        {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : mode === "resend" ? "Resend verification email" : "Sign in"}
       </button>}
     </form>
     <div className="smartqr-auth-links">
-      {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>}
-      {mode !== "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
+      {mode === "login" && <>
+        <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>
+        <button type="button" className="smartqr-text-link" onClick={()=>{setMode("resend");setNotice("");setEmail("");setPassword("");}}>Resend verification email</button>
+      </>}
+      {mode !== "verify" && mode !== "resend" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
         {mode === "register" ? "Already registered? Sign in" : "Create a new account"}
       </button>}
-      {mode === "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("After confirming your email, sign in with your chosen username and password.");setPassword("");}}>Back to sign in</button>}
+      {(mode === "verify" || mode === "resend") && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("Sign in after confirming your email. If the link expired, use Resend verification email.");setPassword("");}}>Back to sign in</button>}
+      {mode === "verify" && <button type="button" className="smartqr-text-link" disabled={busy} onClick={()=>{setMode("resend");setNotice("");}}>Resend verification email</button>}
     </div>
     <p className="smartqr-privacy-note">Your password is securely processed by Supabase Auth. It is never included in welcome emails or stored in the Smart Shop profile database.</p>
   </section></div>;
@@ -230,7 +253,7 @@ function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
   </section></div>;
 }
 
-function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDraft) => void }) {
+function RegistrationStart({ onContinue, onSignIn }: { onContinue: (draft: RegistrationDraft) => void; onSignIn: () => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [consent, setConsent] = useState(false);
   const [review, setReview] = useState(false);
@@ -282,6 +305,7 @@ function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDra
       {notice && <div className="smartqr-notice is-error" role="alert">{notice}</div>}
       <button className="smartqr-primary" type="submit"><Store size={17}/> Review and continue</button>
     </form>
+    <div className="smartqr-auth-links"><button type="button" className="smartqr-text-link" onClick={onSignIn}>Already have a shop account? Sign in</button></div>
   </section></div>;
 }
 
@@ -658,17 +682,21 @@ function PublicShop({ slug }: { slug: string }) {
   const source = (["qr", "direct", "social", "other"].includes(sourceParam) ? sourceParam : "other") as "qr" | "direct" | "social" | "other";
   const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug, shop: null, loading: Boolean(supabase)});
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) { setResult({slug, shop: null, loading: false}); return; }
     let live = true;
     void supabase.rpc("get_public_shop_profile", { p_slug: slug }).then(({data,error}) => {
       if (!live) return;
       setResult({slug, shop: !error && data ? data as PublicShopProfile : null, loading: false});
+    }).catch(() => {
+      if (live) setResult({slug, shop: null, loading: false});
     });
     return () => { live = false; };
   }, [slug]);
   useEffect(() => {
-    if (!supabase) return;
-    void supabase.functions.invoke("shop-scan", { body: { slug, source } });
+    if (isPreviewHost || !supabase) return;
+    void supabase.functions.invoke("shop-scan", { body: { slug, source } }).catch(() => {
+      // Public profile rendering must not fail when optional analytics is unavailable.
+    });
   }, [slug, source]);
   const shop = result.slug === slug ? result.shop : null;
   const loading = Boolean(supabase && (result.slug !== slug || result.loading));
@@ -740,8 +768,10 @@ export default function SmartShopQR() {
   const [usernameReady, setUsernameReady] = useState<boolean | null>(null);
   const [bootstrapError, setBootstrapError] = useState("");
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const [showLogin, setShowLogin] = useState(false);
+  if (isPreviewHost && !slug) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration, sign-in and password recovery are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   useEffect(() => {
-    if (!userId || !supabase) return;
+    if (isPreviewHost || !userId || !supabase) return;
     let live = true;
     const client = supabase;
     void (async () => {
@@ -765,11 +795,13 @@ export default function SmartShopQR() {
         return;
       }
       setUsernameReady(false);
-    })();
+    })().catch(() => {
+      if (live) setUsernameReady(false);
+    });
     return () => { live = false; };
   }, [userId]);
   useEffect(() => {
-    if (!userId || !supabase) return;
+    if (isPreviewHost || !userId || !supabase) return;
     const client = supabase;
     let live = true;
     void (async () => {
@@ -826,7 +858,12 @@ export default function SmartShopQR() {
       setBootstrapError("");
       setUsernameReady(true);
       if (live) setShopResult({ userId, shop: completed.shop as Shop });
-    })();
+    })().catch((error) => {
+      if (live) {
+        setBootstrapError(error instanceof Error ? error.message : "Your shop workspace could not be loaded. Please retry.");
+        setShopResult({ userId, shop: null });
+      }
+    });
     return () => { live = false; };
   }, [userId, bootstrapAttempt]);
   if (slug) return <PublicShop slug={slug}/>;
@@ -835,9 +872,8 @@ export default function SmartShopQR() {
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   const accountChecking = Boolean(userId && usernameReady === null);
   if (loading || checking || accountChecking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
-  if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
-    : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
+    : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : showLogin ? <AuthPanel onDone={()=>setShowLogin(false)} initialMode="login"/> : <RegistrationStart onContinue={setRegistrationDraft} onSignIn={()=>setShowLogin(true)}/>)
     : usernameReady === false ? <UsernameSetupPanel onSaved={()=>{setUsernameReady(true);setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}/>
     : bootstrapError && !shop ? <div className="smartqr-empty" role="alert"><h2>Registration needs one more step</h2><p>{bootstrapError}</p><button className="smartqr-primary" type="button" onClick={()=>{setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}>Retry secure setup</button></div>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
