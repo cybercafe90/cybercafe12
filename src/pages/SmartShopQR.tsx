@@ -198,6 +198,40 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
 }
 
 
+
+function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
+  const [username, setUsername] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!supabase) return;
+    const normalized = username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(normalized)) return setNotice("Use 3–24 lowercase letters, numbers or underscores.");
+    setBusy(true); setNotice("");
+    try {
+      const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
+        body: { action: "claim_username", username: normalized },
+      });
+      if (error) throw error;
+      if (!data?.registered) throw new Error("Username setup could not be completed. Please try again.");
+      setNotice(data.welcomeEmailSent ? "Username saved. Your secure welcome email has been sent." : "Username saved. You can continue; the welcome email may be retried by support.");
+      onSaved();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not save your username.");
+    } finally { setBusy(false); }
+  }
+  return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
+    <span className="smartqr-eyebrow">ACCOUNT SETUP</span><h1>Choose your username</h1>
+    <p>Your email account is verified. Create the unique username you will use to sign in to Smart Shop QR.</p>
+    <form className="smartqr-form" onSubmit={submit}>
+      <label>Username<input required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]{3,24}" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="e.g. myshop_01"/></label>
+      {notice && <div className="smartqr-notice" role="status">{notice}</div>}
+      <button className="smartqr-primary" disabled={busy}>{busy ? <LoaderCircle className="spin" size={17}/> : <ShieldCheck size={17}/>} Save username and continue</button>
+    </form>
+  </section></div>;
+}
+
 function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDraft) => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [consent, setConsent] = useState(false);
@@ -680,6 +714,17 @@ export default function SmartShopQR() {
   const { userId, loading } = useShopSession();
   const [shopResult, setShopResult] = useState<{ userId: string; shop: Shop | null } | null>(null);
   const [registrationDraft, setRegistrationDraft] = useState<RegistrationDraft | null>(null);
+  const [usernameReady, setUsernameReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!userId || !supabase) { setUsernameReady(null); return; }
+    let live = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!live) return;
+      const value = data.user?.user_metadata?.smart_shop_username;
+      setUsernameReady(typeof value === "string" && /^[a-z0-9_]{3,24}$/.test(value));
+    });
+    return () => { live = false; };
+  }, [userId]);
   useEffect(() => {
     if (!userId || !supabase) return;
     let live = true;
@@ -741,10 +786,12 @@ export default function SmartShopQR() {
   if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
-  if (loading || checking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
+  const accountChecking = Boolean(userId && usernameReady === null);
+  if (loading || checking || accountChecking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
   if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
     : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
+    : usernameReady === false ? <UsernameSetupPanel onSaved={()=>setUsernameReady(true)}/>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
     : <Registration userId={userId} onCreated={created=>{setShopResult({userId,shop:created});navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
 }
