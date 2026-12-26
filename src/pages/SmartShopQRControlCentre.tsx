@@ -207,7 +207,6 @@ export default function SmartShopQRControlCentre() {
     setSubscriptions(old => old.filter(item => item.shop_id !== shop.id));
     setTickets(old => old.filter(item => item.shop_id !== shop.id));
     setAudit(old => old.filter(item => item.shop_id !== shop.id));
-    setScans([]);
     const logoPath = shop.logo_path || (data && typeof data === "object" && "logo_path" in data ? String((data as {logo_path?: unknown}).logo_path || "") : "");
     if (logoPath) {
       const { error: storageError } = await supabase.storage.from("shop-logos").remove([logoPath]);
