@@ -88,6 +88,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const [notice, setNotice] = useState("");
   const [catalogueNotice, setCatalogueNotice] = useState("");
   const [catalogueReady, setCatalogueReady] = useState(false);
+  const [entitlementReady, setEntitlementReady] = useState(false);
   const [activePlan, setActivePlan] = useState(planCode);
   const [planExpiry, setPlanExpiry] = useState(planExpiresAt ?? null);
   const [planActive, setPlanActive] = useState(false);
@@ -109,9 +110,11 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
           .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
           .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
       ]);
-      if (entitlementResult.error) {
+      if (entitlementResult.error || !entitlementResult.data) {
+        setEntitlementReady(false);
         setNotice("Your subscription status could not be verified. Refresh before making another payment.");
       } else if (entitlementResult.data) {
+        setEntitlementReady(true);
         const entitlement = entitlementResult.data;
         setActivePlan(entitlement.plan_code ?? "pending");
         onEntitlementChange?.(entitlement.plan_code ?? "pending");
@@ -136,6 +139,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       }
     } catch {
       setCatalogueReady(false);
+      setEntitlementReady(false);
       setCatalogueNotice("The live plan catalogue could not be verified. Please check your connection and retry before purchasing.");
       setNotice("Your shop account details could not be fully refreshed.");
     }
@@ -249,7 +253,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
         <h3>{plan.name}</h3><div className="smartplans-price">{rupees(plan.price_paise)}<small>/year</small></div>
         <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
-        <button type="button" disabled={!catalogueReady || Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
+        <button type="button" disabled={!catalogueReady || !entitlementReady || Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
           {busy === plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
           {activePlan === plan.code && planActive ? "Renew plan" : planActive ? "Available after expiry" : "Choose plan"}
         </button>
@@ -260,7 +264,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         <p>Shop profile and contact edits, QR design assistance, promotional copy updates and basic support.</p>
       </div>
       <div className="smartplans-addon-action"><b>{rupees(servicePlan.price_paise)}<small>/month</small></b>
-        <button type="button" disabled={!catalogueReady || Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
+        <button type="button" disabled={!catalogueReady || !entitlementReady || Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
           {busy === servicePlan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
           {serviceActive ? "Extend servicing" : "Add servicing"}
         </button>
