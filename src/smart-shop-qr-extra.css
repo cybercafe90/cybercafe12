@@ -142,3 +142,14 @@
 .smartqr-request-status.status-cancelled{background:#fff0ef;color:#b43e39}
 .smartqr-request-status.status-in_progress{background:#fff6df;color:#936300}
 @media(max-width:540px){.smartqr-customer-request-list article{flex-direction:column;gap:8px}}
+
+
+.smartqr-review-list{display:grid;gap:0;margin:20px 0;border:1px solid #e1e7f2;border-radius:12px;overflow:hidden}
+.smartqr-review-list p{display:grid;grid-template-columns:minmax(110px,.7fr) minmax(0,1.3fr);gap:12px;margin:0;padding:12px 14px;border-bottom:1px solid #e8edf5;font-size:12px;line-height:1.5}
+.smartqr-review-list p:last-child{border-bottom:0}
+.smartqr-review-list b{color:#53617f}
+.smartqr-review-list span{color:#172554;overflow-wrap:anywhere}
+.smartqr-onboarding-review .smartqr-auth-links{justify-content:space-between}
+.smartqr-onboarding-review .smartqr-primary{flex:1}
+.smartqr-onboarding-start .smartqr-form-card{padding:28px}
+@media(max-width:520px){.smartqr-review-list p{grid-template-columns:1fr;gap:3px}.smartqr-onboarding-review .smartqr-auth-links{flex-direction:column}.smartqr-onboarding-review .smartqr-auth-links>*{width:100%}}
