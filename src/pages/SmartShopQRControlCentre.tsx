@@ -77,11 +77,7 @@ export default function SmartShopQRControlCentre() {
   const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "reconnecting">("connecting");
 
   useEffect(() => {
-    if (isPreviewHost || !supabase) {
-      setUserId(null);
-      setAuthLoading(false);
-      return;
-    }
+    if (isPreviewHost || !supabase) return;
     let alive = true;
     void supabase.auth.getUser().then(({ data, error }) => {
       if (!alive) return;
