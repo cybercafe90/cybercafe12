@@ -719,14 +719,34 @@ export default function SmartShopQR() {
   const [shopResult, setShopResult] = useState<{ userId: string; shop: Shop | null } | null>(null);
   const [registrationDraft, setRegistrationDraft] = useState<RegistrationDraft | null>(null);
   const [usernameReady, setUsernameReady] = useState<boolean | null>(null);
+  const [bootstrapError, setBootstrapError] = useState("");
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   useEffect(() => {
     if (!userId || !supabase) { setUsernameReady(null); return; }
     let live = true;
-    void supabase.auth.getUser().then(({ data }) => {
+    const client = supabase;
+    void (async () => {
+      const { data } = await client.auth.getUser();
       if (!live) return;
-      const value = data.user?.user_metadata?.smart_shop_username;
-      setUsernameReady(typeof value === "string" && /^[a-z0-9_]{3,24}$/.test(value));
-    });
+      const user = data.user;
+      const value = user?.user_metadata?.smart_shop_username;
+      const validUsername = typeof value === "string" && /^[a-z0-9_]{3,24}$/.test(value);
+      const hasDraft = Boolean(user?.user_metadata?.smart_shop_registration_draft);
+      if (validUsername) {
+        if (hasDraft) { setUsernameReady(true); return; }
+        const { data: existingShop } = await client.from("shop_profiles").select("id").eq("owner_id", userId).limit(1).maybeSingle();
+        if (!live) return;
+        if (existingShop) {
+          const { error } = await client.functions.invoke("smart-shop-auth", { body: { action: "claim_username" } });
+          if (!live) return;
+          setUsernameReady(!error);
+          return;
+        }
+        setUsernameReady(true);
+        return;
+      }
+      setUsernameReady(false);
+    })();
     return () => { live = false; };
   }, [userId]);
   useEffect(() => {
@@ -769,15 +789,19 @@ export default function SmartShopQR() {
       });
       if (!live) return;
       if (completeError || !completed?.registered || !completed?.shop?.id) {
-        const { data: recovered } = await client.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle();
-        if (live) setShopResult({ userId, shop: recovered as Shop | null });
+        const { data: recovered } = await client.from("shop_profiles").select("*").eq("owner_id", userId).limit(1).maybeSingle();
+        if (live) {
+          setBootstrapError(completeError?.message || "Your shop details could not be saved. Please retry.");
+          setShopResult({ userId, shop: recovered as Shop | null });
+        }
         return;
       }
+      setBootstrapError("");
       setUsernameReady(true);
       if (live) setShopResult({ userId, shop: completed.shop as Shop });
     })();
     return () => { live = false; };
-  }, [userId]);
+  }, [userId, bootstrapAttempt]);
   if (slug) return <PublicShop slug={slug}/>;
   if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
@@ -788,6 +812,7 @@ export default function SmartShopQR() {
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
     : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
     : usernameReady === false ? <UsernameSetupPanel onSaved={()=>setUsernameReady(true)}/>
+    : bootstrapError && !shop ? <div className="smartqr-empty" role="alert"><h2>Registration needs one more step</h2><p>{bootstrapError}</p><button className="smartqr-primary" type="button" onClick={()=>{setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}>Retry secure setup</button></div>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
     : <Registration userId={userId} onCreated={created=>{setShopResult({userId,shop:created});navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
 }
