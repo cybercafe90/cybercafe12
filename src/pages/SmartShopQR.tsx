@@ -797,6 +797,7 @@ export default function SmartShopQR() {
             address: typeof draft.address === "string" ? draft.address.trim().slice(0, 300) : "",
             facebook_url: typeof draft.facebook_url === "string" && validHttpUrl(draft.facebook_url) ? draft.facebook_url.trim() : "",
             instagram_url: typeof draft.instagram_url === "string" && validHttpUrl(draft.instagram_url) ? draft.instagram_url.trim() : "",
+            google_reviews_url: typeof draft.google_reviews_url === "string" && validGoogleReviewsUrl(draft.google_reviews_url) ? draft.google_reviews_url.trim() : "",
             whatsapp_number: typeof draft.whatsapp_number === "string" ? cleanPhone(draft.whatsapp_number) : "",
             upi_id: typeof draft.upi_id === "string" ? draft.upi_id.trim() : "",
             public_display_consent: true,
