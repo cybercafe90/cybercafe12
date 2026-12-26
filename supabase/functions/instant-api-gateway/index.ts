@@ -371,7 +371,7 @@ Deno.serve(async (request: Request) => {
     const admin = client();
     if (action !== "process_webhook") {
       const identifier = action === "create_order" && typeof body.serviceSlug === "string" ? body.serviceSlug : "public";
-      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : action === "retrieve_order" ? 40 : 60;
+      const limit = action === "create_order" ? 5 : action === "verify_payment" ? 15 : action === "retrieve_order" ? 40 : action === "admin_execute" ? 3 : 60;
       if (!await consumeRateLimit(admin, request, "instant-api-" + action, identifier, limit, 15)) return reply(request, { error: "Too many attempts. Please wait and try again." }, 429);
     }
 
@@ -476,6 +476,59 @@ Deno.serve(async (request: Request) => {
         metadata: { endpoint_or_method_changed: providerContractChanged, enabled_after_update: updated.is_enabled },
       });
       return reply(request, { success: true, service: updated, disabledForReverification: providerContractChanged && current.is_enabled });
+    }
+
+    if (action === "admin_execute") {
+      let actor;
+      try { actor = await verifyOwner(request, admin); }
+      catch (reason) {
+        const message = reason instanceof Error ? reason.message : "";
+        return reply(request, { error: message.includes("authorization") ? "Owner authorization required." : "Verified owner sign-in required." }, message.includes("authorization") ? 403 : 401);
+      }
+      const slug = typeof body.serviceSlug === "string" ? body.serviceSlug : "";
+      if (!/^[a-z0-9-]{2,64}$/.test(slug) || body.consent !== true || body.authorisedUse !== true ||
+          body.confirmBillable !== true || typeof body.lawfulPurpose !== "string" ||
+          body.lawfulPurpose.trim().length < 8 || body.lawfulPurpose.length > 300) {
+        return reply(request, { error: "Select a service, confirm consent and authorised use, provide a lawful purpose, and acknowledge possible provider charges." }, 400);
+      }
+      const { data: service, error: serviceError } = await admin.from("instant_api_services")
+        .select("*").eq("slug", slug).eq("is_archived", false).maybeSingle();
+      if (serviceError) throw serviceError;
+      if (!service) return reply(request, { error: "Service not found." }, 404);
+      if (!service.authorization_verified) return reply(request, { error: "Provider authorisation is not verified. Live execution is blocked." }, 409);
+      try { assertProviderConfiguration(service as Service); }
+      catch { return reply(request, { error: "Provider endpoint or request contract is not on the approved server allowlist." }, 409); }
+      if (!Deno.env.get(service.api_key_secret_name)) return reply(request, { error: "Provider credential is not configured in Edge Function Secrets." }, 503);
+      const input = validateInput(slug, body.input && typeof body.input === "object" && !Array.isArray(body.input) ? body.input : {});
+      const requestHash = await sha(JSON.stringify({ slug, input }));
+      let result: unknown;
+      try {
+        result = await callProvider(service as Service, input);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "Provider response was uncertain.";
+        await admin.from("admin_audit_logs").insert({
+          actor_id: actor.id, action: "instant_api_admin_execution_unknown",
+          entity_type: "instant_api_admin_execution", entity_id: slug,
+          metadata: { request_hash: requestHash, outcome: "unknown", reason_code: reason.slice(0, 80) },
+        });
+        return reply(request, { status: "unknown", message: "Provider execution outcome is uncertain. Check the provider dashboard before attempting another execution; do not retry blindly." }, 202);
+      }
+      const record = result && typeof result === "object" ? result as Record<string, unknown> : {};
+      const failed = record.__provider_failed === true;
+      const pending = record.__provider_pending === true;
+      const outcome = failed ? "failed" : pending ? "pending" : "succeeded";
+      const providerCost = parseProviderCost(record.cost_deducted);
+      await admin.from("admin_audit_logs").insert({
+        actor_id: actor.id, action: "instant_api_admin_execution_" + outcome,
+        entity_type: "instant_api_admin_execution", entity_id: slug,
+        metadata: { request_hash: requestHash, outcome, provider_cost_reported: providerCost },
+      });
+      return reply(request, {
+        status: outcome,
+        message: failed ? "Provider did not confirm success." : pending ? "Provider accepted the request but has not completed it." : "Provider confirmed the execution.",
+        result: customerSafeResult(result),
+        providerCostReported: providerCost,
+      }, pending ? 202 : 200);
     }
 
     if (action === "admin_diagnostics") {

@@ -129,3 +129,24 @@
 .ia-check-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc;color:#34465f;font-size:11px}
 .ia-check-status b{color:#17243b}
 .ia-check-status span{color:#52647b}
+
+/* Owner-only manual live API processor */
+.ia-manual-processor{scroll-margin-top:78px}
+.ia-manual-warning{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #f2d79b;background:#fff9e9;border-radius:8px;color:#795b19;font-size:11px;line-height:1.6;margin:0 0 15px}
+.ia-manual-warning svg{flex:none}
+.ia-manual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.ia-manual-grid>label,.ia-manual-purpose{display:grid;gap:6px;color:#50627a;font-size:10px;font-weight:650}
+.ia-manual-grid input,.ia-manual-grid select,.ia-manual-purpose textarea{width:100%;min-width:0;border:1px solid #cbd8e6;border-radius:8px;background:#fff;color:#17243b;padding:11px;font:inherit;font-size:12px}
+.ia-manual-provider{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;padding:10px;border:1px solid #e6edf4;border-radius:8px;background:#f7f9fc}
+.ia-manual-provider span{font-size:10px;color:#687b94}.ia-manual-provider b{font-size:11px;color:#17243b}
+.ia-manual-purpose textarea{resize:vertical;line-height:1.5}
+.ia-manual-consent{display:grid;gap:10px;margin:14px 0}
+.ia-manual-consent label{display:flex;align-items:flex-start;gap:8px;font-size:11px;color:#34465f;line-height:1.5}
+.ia-manual-consent input{accent-color:#087e96;margin-top:2px}
+.ia-manual-note{font-size:11px;color:#9f1239}
+.ia-manual-result{margin-top:15px;border:1px solid #cbd8e6;border-radius:9px;padding:12px;background:#f7f9fc}
+.ia-manual-result>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ia-manual-result pre{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,monospace;color:#17243b;background:#fff;border:1px solid #e6edf4;border-radius:7px;padding:12px}
+.ia-manual-result small{font-size:10px;color:#60718a}
+.ia-manual-result button{display:inline-flex;align-items:center;gap:5px}
+@media(max-width:600px){.ia-manual-grid{grid-template-columns:1fr}.ia-manual-provider{grid-template-columns:1fr 1fr}}
