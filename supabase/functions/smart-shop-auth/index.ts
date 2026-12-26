@@ -50,9 +50,17 @@ async function sendWelcomeEmail(admin: ReturnType<typeof serviceClient>, userId:
     return false
   }
 
-  const plainText = `Welcome!\\n\\nGreetings from BABA'S CYBER CAFE.\\n\\nUsername: ${username}\\nLogin URL: ${LOGIN_URL}\\n\\nThank you.`
-  const html = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#172033"><p>Welcome!</p><p>Greetings from BABA'S CYBER CAFE.</p><p><strong>Username:</strong> ${escapeHtml(username)}<br><strong>Login URL:</strong> <a href="${LOGIN_URL}">${LOGIN_URL}</a></p><p>Thank you.</p></div>`
   try {
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email,
+      options: { redirectTo: LOGIN_URL },
+    })
+    const setupUrl = linkData?.properties?.action_link
+    if (linkError || !setupUrl) throw new Error('Secure password link could not be generated.')
+
+    const plainText = `Welcome!\\n\\nGreetings from BABA'S CYBER CAFE.\\n\\nUsername: ${username}\\nPassword: Set or reset your password securely: ${setupUrl}\\nLogin URL: ${LOGIN_URL}\\n\\nThank you.`
+    const html = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#172033"><p>Welcome!</p><p>Greetings from BABA'S CYBER CAFE.</p><p><strong>Username:</strong> ${escapeHtml(username)}<br><strong>Password:</strong> <a href="${escapeHtml(setupUrl)}">Set or reset your password securely</a><br><strong>Login URL:</strong> <a href="${LOGIN_URL}">${LOGIN_URL}</a></p><p>Thank you.</p></div>`
     const providerResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
@@ -60,9 +68,10 @@ async function sendWelcomeEmail(admin: ReturnType<typeof serviceClient>, userId:
       signal: AbortSignal.timeout(12000),
     })
     if (!providerResponse.ok) throw new Error('Email provider rejected the welcome email.')
-    await admin.from('smart_shop_usernames').update({
+    const { error: updateError } = await admin.from('smart_shop_usernames').update({
       welcome_email_status: 'sent', welcome_email_sent_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     }).eq('user_id', userId)
+    if (updateError) throw new Error('Welcome email status could not be saved.')
     return true
   } catch {
     await admin.from('smart_shop_usernames').update({
