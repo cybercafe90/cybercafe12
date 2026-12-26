@@ -94,6 +94,90 @@ Deno.serve(async (request) => {
     if (!body || typeof body !== 'object') return response(request, { error: 'Invalid request.' }, 400)
     const admin = serviceClient()
 
+    if (body.action === 'complete_registration') {
+      const user = await currentUser(request)
+      if (!user?.id || !user.email || !user.email_confirmed_at)
+        return response(request, { error: 'Verify your email before completing shop registration.' }, 401)
+
+      const [ipAllowed, userAllowed] = await Promise.all([
+        checkRateLimit(admin, request, 'smart-shop-register-ip', 'all', 6, 60),
+        checkRateLimit(admin, request, 'smart-shop-register-user', user.id, 3, 60),
+      ])
+      if (!ipAllowed || !userAllowed)
+        return response(request, { error: 'Too many registration attempts. Please wait and try again.' }, 429)
+
+      const input = body.shop
+      if (!input || typeof input !== 'object' || Array.isArray(input))
+        return response(request, { error: 'Shop details are required.' }, 400)
+
+      const shopName = typeof input.shop_name === 'string' ? input.shop_name.trim() : ''
+      const ownerName = typeof input.owner_name === 'string' ? input.owner_name.trim() : ''
+      const phone = typeof input.phone === 'string' ? input.phone.replace(/[\\s()-]/g, '') : ''
+      const category = typeof input.category === 'string' && ['Grocery','Medical','Clothing','Electronics','Restaurant','Handloom','Salon','Other'].includes(input.category) ? input.category : 'Other'
+      const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
+      const address = typeof input.address === 'string' ? input.address.trim() : ''
+      const description = typeof input.description === 'string' ? input.description.trim() : ''
+      const whatsapp = typeof input.whatsapp_number === 'string' ? input.whatsapp_number.replace(/[^0-9]/g, '') : ''
+      const upi = typeof input.upi_id === 'string' ? input.upi_id.trim() : ''
+      const facebook = typeof input.facebook_url === 'string' ? input.facebook_url.trim() : ''
+      const instagram = typeof input.instagram_url === 'string' ? input.instagram_url.trim() : ''
+      const logoPath = typeof input.logo_path === 'string' ? input.logo_path.trim() : ''
+      const validUrl = (value: string) => {
+        if (!value) return true
+        try { const url = new URL(value); return url.protocol === 'https:' || url.protocol === 'http:' } catch { return false }
+      }
+      if (shopName.length < 2 || shopName.length > 100 || ownerName.length < 2 || ownerName.length > 100 ||
+          !/^\\+?[0-9]{10,15}$/.test(phone) || address.length > 300 || description.length > 600 ||
+          (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) ||
+          (whatsapp && !/^[0-9]{10,15}$/.test(whatsapp)) ||
+          (upi && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(upi)) ||
+          !validUrl(facebook) || !validUrl(instagram) ||
+          (logoPath && !logoPath.startsWith(user.id + '/')) ||
+          input.public_display_consent !== true) {
+        return response(request, { error: 'Please check the required shop details and consent.' }, 400)
+      }
+
+      const metadataUsername = normalizeUsername(user.user_metadata?.smart_shop_username)
+      const requestedUsername = normalizeUsername(body.username)
+      const { data: mapped, error: mappedError } = await admin.from('smart_shop_usernames')
+        .select('username').eq('user_id', user.id).maybeSingle()
+      if (mappedError) throw new Error('Account username could not be checked.')
+      const username = requestedUsername ?? metadataUsername ?? mapped?.username ?? null
+      if (!username) return response(request, { error: 'Choose your username before completing shop registration.', code: 'USERNAME_REQUIRED' }, 409)
+
+      const baseSlug = shopName.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 57) || 'shop'
+      const slug = baseSlug + '-' + user.id.slice(0, 12)
+      const { data: shop, error: registrationError } = await admin.rpc('complete_smart_shop_registration', {
+        p_owner_id: user.id,
+        p_username: username,
+        p_shop: {
+          shop_name: shopName, owner_name: ownerName, phone,
+          email: email || user.email, category, description, address,
+          facebook_url: facebook || null, instagram_url: instagram || null,
+          whatsapp_number: whatsapp || null, upi_id: upi || null,
+          logo_path: logoPath || null, slug, public_display_consent: true,
+        },
+      })
+      if (registrationError) {
+        if (registrationError.code === '23505' || registrationError.message?.includes('username_already_taken'))
+          return response(request, { error: 'That username is already in use. Choose another username.', code: 'USERNAME_TAKEN' }, 409)
+        throw new Error('Shop registration could not be saved.')
+      }
+
+      const { error: metadataError } = await admin.auth.admin.updateUserById(user.id, {
+        user_metadata: { ...user.user_metadata, smart_shop_username: username, smart_shop_registration_draft: null },
+      })
+      if (metadataError) throw new Error('Shop was saved, but account details need a refresh. Please sign in again.')
+
+      let welcomeEmailSent = false
+      try { welcomeEmailSent = await sendWelcomeEmail(admin, user.id, user.email, username) } catch { welcomeEmailSent = false }
+      return response(request, {
+        registered: true, shop, welcomeEmailSent,
+        message: welcomeEmailSent ? 'Your shop and account are ready. A secure welcome email has been sent.' : 'Your shop and account are ready.',
+      }, 200, { 'Cache-Control': 'no-store' })
+    }
+
     if (body.action === 'claim_username') {
       const user = await currentUser(request)
       if (!user?.id || !user.email || !user.email_confirmed_at)
