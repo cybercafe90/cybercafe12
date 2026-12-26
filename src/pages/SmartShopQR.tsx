@@ -75,11 +75,7 @@ function useShopSession() {
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(supabase) && !isPreviewHost);
   useEffect(() => {
-    if (isPreviewHost || !supabase) {
-      setUserId(null);
-      setLoading(false);
-      return;
-    }
+    if (isPreviewHost || !supabase) return;
     let live = true;
     void supabase.auth.getUser().then(({ data, error }) => {
       if (!live) return;
@@ -707,7 +703,7 @@ function PublicShop({ slug }: { slug: string }) {
   const source = (["qr", "direct", "social", "other"].includes(sourceParam) ? sourceParam : "other") as "qr" | "direct" | "social" | "other";
   const [result, setResult] = useState<{ slug: string | undefined; shop: PublicShopProfile | null; loading: boolean }>({slug, shop: null, loading: Boolean(supabase)});
   useEffect(() => {
-    if (!supabase) { setResult({slug, shop: null, loading: false}); return; }
+    if (!supabase) return;
     let live = true;
     void Promise.resolve(supabase.rpc("get_public_shop_profile", { p_slug: slug })).then(({data,error}) => {
       if (!live) return;
