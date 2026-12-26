@@ -127,7 +127,11 @@ begin
     nullif(btrim(coalesce(p_shop->>'upi_id','')), ''),
     nullif(btrim(coalesce(p_shop->>'logo_path','')), ''),
     'free', true, now()
-  ) returning * into v_shop;
+  ) on conflict (owner_id) do nothing returning * into v_shop;
+
+  if not found then
+    select * into v_shop from public.shop_profiles where owner_id = p_owner_id order by created_at asc limit 1;
+  end if;
 
   return to_jsonb(v_shop);
 end;
