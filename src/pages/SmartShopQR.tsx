@@ -216,6 +216,24 @@ function AuthPanel({ onDone, draft, initialMode = "register" }: { onDone: () => 
 
 
 
+async function getSmartShopFunctionErrorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as { error?: unknown };
+        if (typeof payload.error === "string" && payload.error.trim()) return payload.error;
+      } catch {
+        // Fall through to the SDK message when the response is not JSON.
+      }
+    }
+  }
+  if (error instanceof Error && error.message && !/edge function returned a non-2xx status code/i.test(error.message)) {
+    return error.message;
+  }
+  return fallback;
+}
+
 function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
@@ -235,7 +253,10 @@ function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
       setNotice(data.welcomeEmailSent ? "Username saved. Your secure welcome email has been sent." : "Username saved. Continue to shop setup; your welcome email will arrive after registration is completed.");
       onSaved();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not save your username.");
+      setNotice(await getSmartShopFunctionErrorMessage(
+        error,
+        "Could not save your username. If the username is already in use, choose another and retry."
+      ));
     } finally { setBusy(false); }
   }
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
