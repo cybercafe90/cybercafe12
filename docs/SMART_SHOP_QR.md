@@ -1,65 +1,75 @@
-# BABA'S SMART SHOP QR — implementation notes
+# BABA'S SMART SHOP QR — production operations
 
-## Scope and deployment boundary
+## Production state (2026-12-26)
 
-This feature is developed on `feature/smart-shop-qr`. The production branch `main`, live Cloudflare Pages deployment, and live Supabase database are not changed by these commits. All SQL files are migrations for review; they have not been applied. The Edge Function source is committed but has not been deployed.
+Smart Shop QR is part of the production React 19 + Vite + TypeScript + React Router application.
 
-## Existing application fit
+- Fresh-onboarding implementation merged to `main`: `ebd9d2496f04ad5bb5ad5afe371d42076dc84cf6`.
+- Supabase migration `smart_shop_fresh_onboarding_reset` applied to project `dyzyfugxzsdvboxerbxv`.
+- Cloudflare Pages production deployment for that commit: `ccec7653-cdc6-4fb4-93ec-ba1a7ec082e3`, deployment URL `https://ccec7653.babacybercafe.pages.dev`; aliases include `https://babacybercafe.in` and `https://www.babacybercafe.in`.
+- Production DB inventory at audit time: 2 shop profiles, 0 published, 2 suspended/unpublished, 1 username mapping, 1 QR scan event, 0 payment orders, 0 subscriptions and 0 archived profile revisions. Deployment did not delete or reset any customer profile.
 
-The current portal is React 19 + Vite + TypeScript + React Router with Supabase Auth/Postgres/Storage. Smart Shop QR remains a module in this stack; it does not introduce a separate Next.js application.
+## Product and registration rules
 
-## Confirmed product rules
+- One shop per verified account.
+- Shop logo is optional in the current registration form. When supplied, it must be JPG, PNG or WebP, maximum 2 MB, stored under the owner-scoped `shop-logos/<auth.uid()>/...` path.
+- Public display consent is required at registration and can be withdrawn by the owner.
+- New registrations start on the Free placeholder plan with status `pending_payment` and `is_published=false`.
+- Paid annual plans: Basic, Starter, Pro and Business. Current fallback display prices are ₹299, ₹499, ₹999 and ₹1,999. The live plan catalogue is authoritative; an owner can change plan prices in Admin → Subscriptions.
+- Monthly Servicing is a ₹99 / 30-day add-on; the actual live catalogue is authoritative.
+- A shop becomes publicly visible only after the server verifies the paid subscription and the Razorpay webhook activates publication. A UPI link or client-side success callback is not proof of payment.
 
-- One shop per authenticated account, enforced by a unique database index.
-- Shop logo is mandatory, JPG/PNG/WebP, maximum 2 MB, stored under an owner-scoped `shop-logos/<auth.uid()>/...` path.
-- Public display consent is stored in the database with a server-generated acceptance timestamp. Owners can withdraw consent; the public profile RPC then stops returning the shop profile.
-- Registration defaults to the Free plan. Paid plan prices and checkout are not activated.
-- Public profile fields are only displayed after the owner accepts the public-display consent in registration. Consent is persisted and can be withdrawn from the dashboard.
+## Fresh onboarding and data preservation
 
-## Domain portability
-
-A shop's permanent identity is its UUID plus stable `slug`. The QR target is generated from `VITE_PUBLIC_SITE_URL` (or the browser origin when unset) plus the slug. Do not persist the full domain in shop tables. A future domain change requires a new canonical-origin setting and redirects from the old domain. Keep the old domain and redirect active while printed QR codes remain in circulation.
+- An owner can sign in with their existing account and submit fresh shop details only if the existing profile is `suspended` or `archived` and unpublished.
+- Before reusing that profile, the database writes the complete previous row into `public.shop_profile_revisions` in the same transaction.
+- The shop UUID and stable QR slug are preserved. The profile is reset to Free placeholder / `pending_payment` / unpublished and plan expiry values are cleared.
+- Auth account, password hash, username mapping, payment orders, subscription history, scan events and audit logs are not deleted.
+- Active or published profiles cannot be overwritten through this route.
+- The private archive has RLS enabled; direct SELECT is revoked from anon and authenticated. The service role alone can read/write it.
+- No production profile has yet been refreshed; the archive remains empty until an eligible owner submits new details.
 
 ## Security model
 
-- Raw shop rows are not publicly selectable. Public pages call `get_public_shop_profile(slug)`, which returns an explicit allowlist.
-- Owners can edit their own public details but cannot change owner, plan, status or publication state through customer requests.
-- New customer profiles are forced to Free, active and published by a database trigger. One-shop and mandatory-logo constraints are database-enforced. Public-display consent is also required at insert and can be withdrawn at any time.
-- Logo bucket reads are public; writes/deletes are restricted to the authenticated owner's folder and the bucket enforces a 2 MB image MIME allowlist.
-- Scan events are written only by the `shop-scan` Edge Function using the service role. The service-role key is never included in frontend code.
-- The function stores only a daily HMAC of the proxy-derived request IP and the India-local day; it prefers `cf-connecting-ip` / `x-real-ip` and does not trust the client-controlled left-most `x-forwarded-for` value. Raw IP and user-agent values are not persisted. It deduplicates a visitor per shop per day. This is approximate unique-IP analytics, not person-level identity or proof of a physical QR scan.
-- The analytics RPC is SECURITY INVOKER and checks shop ownership. It returns daily counts for a bounded 1–90 day window.
-- UPI deep links open a payment app; they do not confirm payment. Paid features require signed server-side payment verification.
+- Raw shop rows are not publicly selectable. Public pages use `get_public_shop_profile(slug)`, which returns an explicit allowlist only for active, published, consented profiles with a currently active paid subscription.
+- Customer-side writes cannot set owner, plan, status or publication state.
+- `smart-shop-auth` manually validates the Supabase Bearer token and verified email; gateway JWT verification is disabled for this function because it performs its own authentication.
+- `smart-shop-checkout` requires JWT verification. `razorpay-webhook` disables gateway JWT verification and validates the provider signature itself.
+- `shop-scan` is deployed as active version 3 with `verify_jwt=false`, matching `supabase/config.toml`. The gateway setting was corrected during the 2026-12-26 audit.
+- Scan analytics stores a daily HMAC of the proxy-derived IP and India-local date; raw IP and user-agent are not stored. This is approximate unique-IP analytics, not person-level identity or proof of a physical scan.
+- Service-role keys and provider secrets must remain in Supabase Edge Function secrets, never in frontend `VITE_*` variables.
 
-## Routes and current feature code
+## Routes and features
 
-- `/smart-shop-qr`: owner account sign-up/sign-in, one-shop registration, mandatory logo upload, owner dashboard and profile editor.
+- `/smart-shop-qr`: account registration/sign-in, shop onboarding, plan selection, owner dashboard and profile editing.
 - `/shop/:slug`: public digital shop profile and contact/social/UPI links.
-- `/admin/smart-shop-qr`: owner-only shop directory, search, suspend/reactivate and publish/hide controls.
-- QR layouts: logo-centred and premium branded. QR URLs include `src=qr` for scan-source attribution.
-- QR exports: PNG image, SVG image endpoint and A4 print sheet using the browser's Print / Save as PDF flow. QR images are currently rendered by the QR Server image endpoint; the endpoint receives the public shop URL (not private shop data). Verify scans on several phone cameras and print sizes before physical production.
-- Scan analytics: 30-day dashboard summary and daily chart, backed by `shop-scan` Edge Function and `get_shop_scan_analytics` RPC.
-- Cloudflare `.pages.dev` previews disable registration, sign-in and admin moderation because the current Pages preview build has the production Supabase public URL/key. Do not enter credentials or register accounts in a preview. Public profiles may render, but analytics is not a production-readiness test.
+- `/admin/smart-shop-qr`: owner-only shop directory and moderation.
+- QR layouts: logo-centred and premium branded.
+- QR exports: PNG, SVG and A4 print sheet using browser print/save-to-PDF.
+- Scan analytics: dashboard summary and daily chart backed by `shop-scan` and `get_shop_scan_analytics`.
+- Preview builds use production Supabase public configuration and disable registration/sign-in/admin moderation. Never enter customer credentials or create real accounts in a Pages preview.
 
-## Analytics setup required before enabling
+## Verified production function configuration
 
-1. Review and apply all six Smart Shop QR migrations (`20261225120000` through `20261225140000`) in order in an isolated Supabase environment first.
-2. Deploy `supabase/functions/shop-scan/index.ts` as Edge Function `shop-scan` with JWT verification disabled, as configured in `supabase/config.toml`. The function performs its own input validation and exposes no privileged read/write data.
-3. Configure Edge Function secrets in Supabase Dashboard:
-   - `SHOP_ANALYTICS_HMAC_SECRET`: a random secret of at least 32 characters. Generate/store it outside source control; never commit it.
-   - `SHOP_PUBLIC_ORIGINS`: optional comma-separated HTTPS origins if the portal uses additional domains.
-4. Confirm `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are available to the Edge Function runtime as platform-provided secrets. Never expose the service-role key to Vite.
-5. Validate CORS, function invocations, daily deduplication, owner-only analytics, and deletion/suspension behavior in a non-production environment.
+| Function | Version | Gateway JWT |
+|---|---:|---|
+| `smart-shop-auth` | 1 | Off; function validates Bearer session itself |
+| `smart-shop-checkout` | 3 | On |
+| `razorpay-webhook` | 32 | Off; function verifies Razorpay signature |
+| `shop-scan` | 3 | Off; public analytics endpoint |
 
-## Remaining before launch
+Function status does not prove provider secrets are configured correctly. Secret values are intentionally not displayed by the deployment listing. Validate Resend, Razorpay and analytics secrets using controlled tests.
 
-- Create/connect a dedicated non-production Supabase environment and validate signup, email verification, one-shop enforcement, logo storage, public profile and admin moderation end to end.
-- Run the repository's lint, TypeScript build, Playwright and Edge Function checks; review all findings. The first full browser-test attempt exposed a missing Chromium installation in the remediation workflow; the workflow now installs Chromium before rerunning browser tests.
-- Verify PNG/SVG output on Android and iOS cameras, different print sizes and A4 output. SVG is supplied by the QR image endpoint and is not a custom branded vector composition.
-- Add operational rate limiting/bot protection if analytics abuse becomes material. Daily IP deduplication is not a substitute for a dedicated abuse-control service.
-- Decide paid-plan prices and payment flow before enabling subscriptions.
-- Apply production migrations, deploy the Edge Function and merge to `main` only after explicit approval.
+## Remaining customer-acceptance tests
+
+1. Register a dedicated test account and verify email confirmation, username claim, login and welcome email.
+2. Test a fresh onboarding with an eligible suspended profile only after its owner explicitly submits updated details; confirm the revision archive receives the old profile and the slug remains unchanged.
+3. Use Razorpay test mode to verify order creation, signature validation, webhook idempotency, subscription activation and publication. Do not use real customer money.
+4. Open a published test shop from a normal browser and confirm a scan event is recorded; confirm unpublished shops are not tracked.
+5. Verify QR scans on Android/iOS cameras and test A4 print output.
+6. Confirm the Resend, Razorpay and `SHOP_ANALYTICS_HMAC_SECRET` settings through successful tests; do not infer secret presence from function status.
+7. Review public analytics abuse/rate limits before marketing campaigns. Daily HMAC deduplication is not a substitute for endpoint rate limiting.
 
 ## Important payment rule
 
-A UPI QR or UPI deep link only opens a payment app. It is not proof that a payment succeeded. Paid features must be activated only after server-side verification of the payment provider's signed webhook or verified transaction status.
+UPI deep links open a payment application; they do not confirm payment. Paid entitlements and publication must be activated only by trusted server-side payment verification.
