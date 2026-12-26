@@ -152,3 +152,45 @@
 .smartqr-onboarding-review .smartqr-primary{flex:1}
 .smartqr-onboarding-start .smartqr-form-card{padding:28px}
 @media(max-width:520px){.smartqr-review-list p{grid-template-columns:1fr;gap:3px}.smartqr-onboarding-review .smartqr-auth-links{flex-direction:column}.smartqr-onboarding-review .smartqr-auth-links>*{width:100%}}
+
+
+/* Premium A4 Smart Shop QR poster */
+.smartqr-print-sheet{display:none}
+@media print{
+  @page{size:A4 portrait;margin:0}
+  html,body{width:210mm!important;height:297mm!important;min-height:297mm!important;margin:0!important;background:#fff!important}
+  body *{visibility:hidden!important}
+  .smartqr-print-sheet,.smartqr-print-sheet *{visibility:visible!important}
+  .smartqr-print-sheet{
+    display:flex!important;position:absolute!important;inset:0!important;width:210mm!important;height:297mm!important;
+    box-sizing:border-box!important;padding:15mm 16mm 13mm!important;overflow:hidden!important;
+    flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;
+    background:linear-gradient(155deg,#f7fbff 0%,#fff 48%,#eefaff 100%)!important;color:#10213b!important;
+    text-align:left!important;border:3mm solid #10213b!important;print-color-adjust:exact!important;-webkit-print-color-adjust:exact!important
+  }
+  .smartqr-print-sheet>header{
+    display:flex!important;align-items:center!important;justify-content:space-between!important;width:100%!important;
+    padding:0 0 6mm!important;border-bottom:1px solid #cbd8e8!important;color:#0d2444!important;
+    font-size:10pt!important;font-weight:900!important;letter-spacing:.12em!important
+  }
+  .smartqr-print-sheet>header small{font-size:8pt!important;color:#087f9b!important;font-weight:800!important}
+  .smartqr-print-brand{display:flex!important;align-items:center!important;gap:7mm!important;margin:12mm 0 5mm!important;text-align:left!important}
+  .smartqr-print-brand>img{width:31mm!important;height:31mm!important;object-fit:contain!important;border-radius:5mm!important;background:#fff!important;padding:2mm!important;box-shadow:0 2mm 7mm #10213b18!important}
+  .smartqr-print-brand h1{font-size:27pt!important;line-height:1.05!important;letter-spacing:-.035em!important;margin:2mm 0!important;color:#10213b!important;overflow-wrap:anywhere!important}
+  .smartqr-print-brand p{margin:2mm 0 0!important;color:#07849b!important;font-size:10pt!important;font-weight:800!important;text-transform:uppercase!important;letter-spacing:.1em!important}
+  .smartqr-print-kicker{display:block!important;color:#07849b!important;font-size:8pt!important;font-weight:900!important;letter-spacing:.13em!important}
+  .smartqr-print-description{margin:3mm 0 8mm!important;max-width:170mm!important;color:#42536c!important;font-size:11pt!important;line-height:1.55!important}
+  .smartqr-print-main{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8mm!important;width:100%!important;margin:3mm 0!important;padding:8mm 7mm!important;border:1px solid #d6e3f0!important;border-radius:7mm!important;background:#fff!important;box-shadow:0 3mm 10mm #10213b12!important}
+  .smartqr-print-code{position:relative!important;flex:0 0 83mm!important;width:83mm!important;height:83mm!important;margin:0!important}
+  .smartqr-print-code>img:first-child{width:100%!important;height:100%!important;object-fit:contain!important}
+  .smartqr-print-logo{position:absolute!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%)!important;width:17mm!important;height:17mm!important;object-fit:contain!important;padding:2mm!important;background:#fff!important;border:1mm solid #fff!important;border-radius:3mm!important}
+  .smartqr-print-cta{display:flex!important;flex:1!important;min-width:0!important;flex-direction:column!important;align-items:flex-start!important}
+  .smartqr-print-cta h2{font-size:21pt!important;line-height:1.08!important;margin:3mm 0!important;color:#10213b!important}
+  .smartqr-print-cta>p{font-size:10pt!important;line-height:1.45!important;color:#52627a!important;margin:0 0 5mm!important}
+  .smartqr-print-services{display:flex!important;flex-wrap:wrap!important;gap:2.5mm!important;margin:0 0 7mm!important}
+  .smartqr-print-services span{display:inline-block!important;padding:2.2mm 3mm!important;border:1px solid #b9dce6!important;border-radius:99px!important;background:#effbfe!important;color:#07566c!important;font-size:8pt!important;font-weight:800!important;white-space:nowrap!important}
+  .smartqr-print-cta strong{font-size:8pt!important;line-height:1.4!important;color:#07849b!important;letter-spacing:.07em!important}
+  .smartqr-print-sheet>code{display:block!important;margin:5mm auto 0!important;max-width:170mm!important;overflow-wrap:anywhere!important;text-align:center!important;font-size:9pt!important;color:#52627a!important}
+  .smartqr-print-sheet>footer{display:flex!important;justify-content:space-between!important;gap:5mm!important;width:100%!important;margin-top:auto!important;padding-top:6mm!important;border-top:1px solid #cbd8e8!important;color:#52627a!important;font-size:7.5pt!important}
+  .smartqr-print-sheet>footer span:first-child{font-weight:900!important;color:#07849b!important;letter-spacing:.08em!important}
+}

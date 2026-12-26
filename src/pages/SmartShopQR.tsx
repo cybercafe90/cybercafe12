@@ -424,12 +424,25 @@ function QRPreview({ shop, planCode, features }: { shop: Shop; planCode: string;
     </div></div>
     {hasPrint && <section className="smartqr-print-sheet" aria-label="A4 shop QR print sheet">
       <header><span>BABA'S SMART SHOP QR</span><small>YOUR TRUST, OUR SERVICE.</small></header>
-      <div className="smartqr-print-brand">{shop.logo_path && <img src={logoUrl(shop.logo_path)} alt="Shop logo"/>}<div><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
-      <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/>{shop.logo_path && <img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
-      <h2>SCAN TO VIEW OUR SHOP</h2>
-      <p>Contact · Directions · Social links · UPI</p>
+      <div className="smartqr-print-brand">{shop.logo_path && <img src={logoUrl(shop.logo_path)} alt="Shop logo"/>}<div><span className="smartqr-print-kicker">YOUR LOCAL BUSINESS, ONE SCAN AWAY</span><h1>{shop.shop_name}</h1><p>{shop.category}</p></div></div>
+      {shop.description && <p className="smartqr-print-description">{shop.description}</p>}
+      <div className="smartqr-print-main">
+        <div className="smartqr-print-code"><img src={image} alt="Scan to open the digital shop profile"/>{shop.logo_path && <img className="smartqr-print-logo" src={logoUrl(shop.logo_path)} alt="Shop logo"/>}</div>
+        <div className="smartqr-print-cta"><span className="smartqr-print-kicker">DISCOVER · CONNECT · SUPPORT</span><h2>SCAN TO CONNECT</h2><p>Everything about our shop is available in one place.</p>
+          <div className="smartqr-print-services">
+            {shop.phone && <span>☎ Call</span>}
+            {shop.whatsapp_number && <span>◉ WhatsApp</span>}
+            {shop.upi_id && <span>₹ UPI / Google Pay</span>}
+            {shop.instagram_url && <span>◎ Instagram</span>}
+            {shop.facebook_url && <span>f Facebook</span>}
+            {shop.google_reviews_url && <span>★ Google Reviews</span>}
+            {shop.address && <span>⌖ Directions</span>}
+          </div>
+          <strong>THANK YOU FOR SUPPORTING LOCAL BUSINESS</strong>
+        </div>
+      </div>
       <code>{url}</code>
-      <footer>Powered by BABA'S CYBER CAFE · Srinagar, Jammu &amp; Kashmir</footer>
+      <footer><span>BABA'S SMART SHOP QR</span><span>Powered by BABA'S CYBER CAFE · Srinagar, Jammu &amp; Kashmir</span></footer>
     </section>}
   </section>;
 }
