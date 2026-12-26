@@ -480,7 +480,7 @@ function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCo
   useEffect(() => {
     if (!supabase || features.analytics !== true) return;
     let live = true;
-    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays }).then(({ data, error }) => {
+    void Promise.resolve(supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays })).then(({ data, error }) => {
       if (!live) return;
       if (error || !data || (data as {entitled?:boolean}).entitled !== true || !Array.isArray((data as ShopAnalytics).daily)) {
         setUnavailable(true);
@@ -488,6 +488,8 @@ function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCo
       }
       setAnalytics(data as ShopAnalytics);
       setUnavailable(false);
+    }).catch(() => {
+      if (live) setUnavailable(true);
     });
     return () => { live = false; };
   }, [shopId, planCode, features.analytics, analyticsDays]);
@@ -519,26 +521,37 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [notice, setNotice] = useState("");
   const refresh = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase) { setLoadingRequests(false); return; }
     setLoadingRequests(true);
-    const { data, error } = await supabase.from("shop_service_requests")
-      .select("id,subject,description,status,priority,created_at")
-      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
-    if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
-    else setRequests((data ?? []) as CustomerServiceRequest[]);
-    setLoadingRequests(false);
+    try {
+      const { data, error } = await supabase.from("shop_service_requests")
+        .select("id,subject,description,status,priority,created_at")
+        .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      setRequests((data ?? []) as CustomerServiceRequest[]);
+      setNotice("");
+    } catch {
+      setNotice("Your service requests could not be loaded. Please refresh later.");
+    } finally {
+      setLoadingRequests(false);
+    }
   }, [shopId]);
   useEffect(() => {
     if (!supabase) return;
     let live = true;
-    void supabase.from("shop_service_requests")
+    void Promise.resolve(supabase.from("shop_service_requests")
       .select("id,subject,description,status,priority,created_at")
-      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20)
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20))
       .then(({ data, error }) => {
         if (!live) return;
         if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
         else setRequests((data ?? []) as CustomerServiceRequest[]);
         setLoadingRequests(false);
+      }).catch(() => {
+        if (live) {
+          setNotice("Your service requests could not be loaded. Please refresh later.");
+          setLoadingRequests(false);
+        }
       });
     return () => { live = false; };
   }, [shopId]);
@@ -546,17 +559,20 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
     event.preventDefault();
     if (!supabase || subject.trim().length < 3) return;
     setBusy(true); setNotice("");
-    const { error } = await supabase.from("shop_service_requests").insert({
-      shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
-      priority: "normal", status: "open",
-    });
-    if (error) setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
-    else {
+    try {
+      const { error } = await supabase.from("shop_service_requests").insert({
+        shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
+        priority: "normal", status: "open",
+      });
+      if (error) throw error;
       setSubject(""); setDescription("");
-      setNotice("Request submitted. You can follow its progress below.");
       await refresh();
+      setNotice("Request submitted. You can follow its progress below.");
+    } catch {
+      setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
   return <section className="smartqr-form-card smartqr-customer-support">
     <div className="smartqr-card-heading"><span className="smartqr-step"><MessageCircle size={18}/></span><div><h2>Help &amp; service requests</h2><p>Send a request to BABA'S CYBER CAFE and track its progress here.</p></div></div>
@@ -584,6 +600,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   const logoPreview = useMemo(() => logoFile ? URL.createObjectURL(logoFile) : "", [logoFile]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [entitlementError, setEntitlementError] = useState("");
   useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [form, setForm] = useState<ShopForm>({
     shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
@@ -595,9 +612,16 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   useEffect(() => {
     let live = true;
     void Promise.resolve().then(async () => {
-      if (!supabase) return;
-      const { data } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
-      if (live && data?.plan_code) { setEffectivePlan(data.plan_code); setEffectiveFeatures((data.features ?? {}) as Record<string, unknown>); }
+      if (!supabase) throw new Error("Secure account service is unavailable.");
+      const { data, error } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
+      if (error) throw error;
+      if (!live) return;
+      if (!data?.plan_code) throw new Error("No active shop entitlement was returned.");
+      setEntitlementError("");
+      setEffectivePlan(data.plan_code);
+      setEffectiveFeatures((data.features ?? {}) as Record<string, unknown>);
+    }).catch(() => {
+      if (live) setEntitlementError("Your plan status could not be verified. Refresh your dashboard before making a payment or changing your shop profile.");
     });
     return () => { live = false; };
   }, [shop.id, effectivePlan]);
@@ -659,6 +683,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Payment: <b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Awaiting payment" : "Verified"}</b></span><span>Public profile: <b>{effectivePlan !== "pending" && effectivePlan !== "expired" && shop.public_display_consent ? "Published" : "Waitlisted"}</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR access</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Locked" : "Active"}</b></div><div><small>Publication</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Waitlist" : "Published"}</b></div></div>
+    {entitlementError && <div className="smartqr-notice" role="alert">{entitlementError}</div>}
     <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan} features={effectiveFeatures}/>{effectiveFeatures.priority_support === true || effectiveFeatures.assisted_setup === true ? <CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/> : <section className="smartqr-form-card smartqr-customer-support"><h2>Priority support</h2><p>Dedicated service requests are included with Pro and Business plans. Upgrade your plan to unlock priority support and request tracking.</p></section>}<div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small>{effectivePlan !== "pending" && effectivePlan !== "expired" ? <a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a> : <small>Your public link will activate after verified payment.</small>}</div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
@@ -809,7 +834,11 @@ export default function SmartShopQR() {
         client.auth.getUser(),
       ]);
       if (!live) return;
-      if (lookupError) { setShopResult({ userId, shop: null }); return; }
+      if (lookupError) {
+        setBootstrapError("Your shop profile could not be loaded. " + lookupError.message);
+        setShopResult({ userId, shop: null });
+        return;
+      }
       if (existing) {
         if (["suspended", "archived"].includes(existing.status) && !existing.is_published) {
           setShopResult({ userId, shop: null });
