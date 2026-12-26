@@ -17,7 +17,7 @@ grant all on table public.smart_shop_usernames to service_role;
 
 -- Enforce the existing product rule: one shop profile per Auth account.
 -- Abort safely rather than deleting or choosing between duplicate legacy shops.
-do $
+do $migration$
 begin
   if exists (
     select 1 from public.shop_profiles
@@ -27,7 +27,7 @@ begin
     raise exception 'Smart Shop migration blocked: duplicate shop_profiles.owner_id rows require manual reconciliation.';
   end if;
 end
-$;
+$migration$;
 
 create unique index if not exists shop_profiles_owner_id_uidx
   on public.shop_profiles(owner_id);
