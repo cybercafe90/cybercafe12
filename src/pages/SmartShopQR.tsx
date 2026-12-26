@@ -722,7 +722,7 @@ export default function SmartShopQR() {
   const [bootstrapError, setBootstrapError] = useState("");
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   useEffect(() => {
-    if (!userId || !supabase) { setUsernameReady(null); return; }
+    if (!userId || !supabase) return;
     let live = true;
     const client = supabase;
     void (async () => {
