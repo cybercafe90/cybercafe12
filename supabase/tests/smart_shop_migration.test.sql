@@ -1,0 +1,43 @@
+begin;
+
+select plan(6);
+
+select has_table('public', 'smart_shop_usernames',
+  'private username mapping table exists');
+
+select has_function(
+  'public',
+  'complete_smart_shop_registration',
+  array['uuid', 'text', 'jsonb'],
+  'service-role registration RPC exists'
+);
+
+select ok(
+  (select c.relrowsecurity
+   from pg_class c
+   join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname = 'smart_shop_usernames'),
+  'username mapping has row-level security enabled'
+);
+
+select ok(
+  not has_table_privilege('anon', 'public.smart_shop_usernames', 'SELECT'),
+  'anonymous users cannot read username mappings'
+);
+
+select ok(
+  not has_table_privilege('authenticated', 'public.smart_shop_usernames', 'SELECT'),
+  'authenticated users cannot read username mappings'
+);
+
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.complete_smart_shop_registration(uuid,text,jsonb)',
+    'EXECUTE'
+  ),
+  'only the backend service role receives RPC execution permission'
+);
+
+select * from finish();
+rollback;
