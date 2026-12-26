@@ -172,7 +172,7 @@ export default function SmartShopQRControlCentre() {
   async function moderate(shop: Shop, patch: Partial<Shop>, action: string) {
     if (!supabase || !authorized) return;
     setLoading(true); setError(""); setNotice("");
-    const { data, error: updateError } = await supabase.from("shop_profiles").update(patch).eq("id", shop.id).select("id,shop_name,slug,owner_id,owner_name,phone,email,category,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").single();
+    const { data, error: updateError } = await supabase.from("shop_profiles").update(patch).eq("id", shop.id).select("id,shop_name,slug,owner_id,owner_name,phone,email,category,logo_path,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").single();
     if (updateError) { setError(updateError.message); setLoading(false); return; }
     setShops(old => old.map(s => s.id === shop.id ? data as Shop : s));
     setNotice(action + " · " + shop.shop_name);
