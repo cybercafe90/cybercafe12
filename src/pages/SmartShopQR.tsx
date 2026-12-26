@@ -727,11 +727,12 @@ export default function SmartShopQR() {
   }, [userId]);
   useEffect(() => {
     if (!userId || !supabase) return;
+    const client = supabase;
     let live = true;
-    void supabase.auth.getUser().then(async ({ data }) => {
+    void client.auth.getUser().then(async ({ data }) => {
       const username = data.user?.user_metadata?.smart_shop_username;
       if (!live || typeof username !== "string") return;
-      const { error } = await supabase.functions.invoke("smart-shop-auth", {
+      const { error } = await client.functions.invoke("smart-shop-auth", {
         body: { action: "claim_username" },
       });
       if (error && live) console.warn("Smart Shop username activation needs attention.");
@@ -740,11 +741,12 @@ export default function SmartShopQR() {
   }, [userId]);
   useEffect(() => {
     if (!userId || !supabase) return;
+    const client = supabase;
     let live = true;
     void (async () => {
       const [{ data: existing, error: lookupError }, { data: authData }] = await Promise.all([
-        supabase.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle(),
-        supabase.auth.getUser(),
+        client.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle(),
+        client.auth.getUser(),
       ]);
       if (!live) return;
       if (lookupError) { setShopResult({ userId, shop: null }); return; }
@@ -758,7 +760,7 @@ export default function SmartShopQR() {
       if (shopName.length < 2 || ownerName.length < 2 || !/^\+?[0-9]{10,15}$/.test(phone) || draft.public_display_consent !== true) {
         setShopResult({ userId, shop: null }); return;
       }
-      const { data: created, error: createError } = await supabase.from("shop_profiles").insert({
+      const { data: created, error: createError } = await client.from("shop_profiles").insert({
         owner_id: userId, shop_name: shopName,
         slug: (slugify(shopName).slice(0, 57) || "shop") + "-" + userId.slice(0, 12),
         owner_name: ownerName, phone,
@@ -774,10 +776,10 @@ export default function SmartShopQR() {
       }).select("*").single();
       if (!live) return;
       if (createError) {
-        const { data: recovered } = await supabase.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle();
+        const { data: recovered } = await client.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle();
         if (live) setShopResult({ userId, shop: recovered as Shop | null }); return;
       }
-      await supabase.auth.updateUser({ data: { smart_shop_registration_draft: null } });
+      await client.auth.updateUser({ data: { smart_shop_registration_draft: null } });
       if (live) setShopResult({ userId, shop: created as Shop });
     })();
     return () => { live = false; };
