@@ -318,9 +318,9 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     const path = file ? `${userId}/${crypto.randomUUID()}.${extension}` : null;
     let uploadedPath: string | null = null;
     try {
-      const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
+      const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id,status,is_published").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
-      if (existing) throw new Error("This account already has a registered shop. Sign in to manage it.");
+      if (existing && !(["suspended", "archived"].includes(existing.status) && !existing.is_published)) throw new Error("This account already has an active shop. Sign in to manage it.");
       if (file && path) {
         const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
         if (uploadError) throw uploadError;
@@ -331,7 +331,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
           action: "complete_registration",
           shop: {
             shop_name: form.shop_name.trim(), owner_name: form.owner_name.trim(),
-            phone: form.phone.replace(/[\\s()-]/g, ""), email: form.email.trim(),
+            phone: form.phone.replace(/[\s()-]/g, ""), email: form.email.trim(),
             category: form.category, description: form.description.trim(), address: form.address.trim(),
             logo_path: path, facebook_url: form.facebook_url.trim(), instagram_url: form.instagram_url.trim(),
             google_reviews_url: form.google_reviews_url.trim(),
@@ -766,7 +766,14 @@ export default function SmartShopQR() {
       ]);
       if (!live) return;
       if (lookupError) { setShopResult({ userId, shop: null }); return; }
-      if (existing) { setShopResult({ userId, shop: existing as Shop }); return; }
+      if (existing) {
+        if (["suspended", "archived"].includes(existing.status) && !existing.is_published) {
+          setShopResult({ userId, shop: null });
+          return;
+        }
+        setShopResult({ userId, shop: existing as Shop });
+        return;
+      }
       const rawDraft = authData.user?.user_metadata?.smart_shop_registration_draft;
       if (!rawDraft || typeof rawDraft !== "object") { setShopResult({ userId, shop: null }); return; }
       const draft = rawDraft as Partial<RegistrationDraft>;
