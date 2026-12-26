@@ -21,6 +21,13 @@ type PaymentRecord = {
   provider_payment_id: string | null;
 };
 
+const STANDARD_PAID_PLANS: Plan[] = [
+  { code: "basic", name: "Basic", price_paise: 29900, duration_days: 365, features: { qr_styles: 2, svg_downloads: true, print_exports: true, description: "Premium branded QR, SVG and A4 print-ready downloads" } },
+  { code: "starter", name: "Starter", price_paise: 49900, duration_days: 365, features: { analytics: true, analytics_days: 30, qr_styles: 2, svg_downloads: true, print_exports: true, description: "Everything in Basic plus 30-day scan analytics" } },
+  { code: "pro", name: "Pro", price_paise: 99900, duration_days: 365, features: { analytics: true, analytics_days: 365, qr_styles: 2, svg_downloads: true, print_exports: true, priority_support: true, description: "Everything in Starter plus 12-month scan history and priority support" } },
+  { code: "business", name: "Business", price_paise: 199900, duration_days: 365, features: { analytics: true, analytics_days: 365, qr_styles: 2, svg_downloads: true, print_exports: true, priority_support: true, assisted_setup: true, description: "Everything in Pro plus assisted business setup" } },
+];
+
 type CheckoutOrder = {
   orderId: string;
   amount: number;
@@ -75,10 +82,11 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   shopId: string; planCode: string; planExpiresAt?: string | null; serviceExpiresAt?: string | null;
   onEntitlementChange?: (planCode: string) => void;
 }) {
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<Plan[]>(STANDARD_PAID_PLANS);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [catalogueNotice, setCatalogueNotice] = useState("");
   const [activePlan, setActivePlan] = useState(planCode);
   const [planExpiry, setPlanExpiry] = useState(planExpiresAt ?? null);
   const [planActive, setPlanActive] = useState(false);
@@ -88,13 +96,16 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
-    const [{ data: entitlement }, { data: rows }, { data: paymentRows }] = await Promise.all([
+    const [entitlementResult, plansResult, paymentsResult] = await Promise.all([
       supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
       supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
       supabase.from("shop_payment_orders")
         .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
         .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
     ]);
+    const entitlement = entitlementResult.data;
+    const rows = plansResult.data;
+    const paymentRows = paymentsResult.data;
     if (entitlement) {
       setActivePlan(entitlement.plan_code ?? "pending");
       onEntitlementChange?.(entitlement.plan_code ?? "pending");
@@ -103,7 +114,8 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       setServiceExpiry(entitlement.service_addon_expires_at ?? null);
       setServiceActive(entitlement.service_active === true);
     }
-    if (rows) setPlans(rows as Plan[]);
+    if (rows?.length) { setPlans(rows as Plan[]); setCatalogueNotice(""); }
+    else { setPlans(STANDARD_PAID_PLANS); setCatalogueNotice("The live plan catalogue could not be loaded. Standard plans are shown; final prices and availability are checked securely before checkout."); }
     if (paymentRows) setPayments(paymentRows as PaymentRecord[]);
   }, [shopId, onEntitlementChange]);
 
@@ -193,6 +205,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       <div><small>Monthly servicing</small><b>{serviceActive ? "Active" : "Not subscribed"}</b>{serviceActive && serviceExpiry && <span>Until {new Date(serviceExpiry).toLocaleDateString("en-IN")}</span>}</div>
       <button type="button" className="smartplans-refresh" onClick={()=>void refresh()} aria-label="Refresh plan status"><RefreshCw size={15}/></button>
     </div>
+    {catalogueNotice && <div className="smartplans-notice" role="status">{catalogueNotice} <button type="button" onClick={()=>void refresh()}>Retry</button></div>}
     <div className="smartplans-grid">
       {paidPlans.map((plan) => <article className={plan.code === "pro" ? "smartplans-plan smartplans-featured" : "smartplans-plan"} key={plan.code}>
         {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
