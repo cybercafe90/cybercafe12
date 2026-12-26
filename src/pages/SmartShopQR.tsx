@@ -213,7 +213,7 @@ function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
       });
       if (error) throw error;
       if (!data?.registered) throw new Error("Username setup could not be completed. Please try again.");
-      setNotice(data.welcomeEmailSent ? "Username saved. Your secure welcome email has been sent." : "Username saved. You can continue; the welcome email may be retried by support.");
+      setNotice(data.welcomeEmailSent ? "Username saved. Your secure welcome email has been sent." : "Username saved. Continue to shop setup; your welcome email will arrive after registration is completed.");
       onSaved();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not save your username.");
