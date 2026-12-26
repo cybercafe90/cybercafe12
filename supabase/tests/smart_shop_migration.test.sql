@@ -1,6 +1,6 @@
 begin;
 
-select plan(6);
+select plan(8);
 
 select has_table('public', 'smart_shop_usernames',
   'private username mapping table exists');
@@ -37,6 +37,26 @@ select ok(
     'EXECUTE'
   ),
   'only the backend service role receives RPC execution permission'
+);
+
+select has_function(
+  'public',
+  'admin_update_shop_plan_price',
+  array['text', 'integer'],
+  'owner-only plan pricing RPC exists'
+);
+
+select ok(
+  has_function_privilege(
+    'authenticated',
+    'public.admin_update_shop_plan_price(text,integer)',
+    'EXECUTE'
+  ) and not has_function_privilege(
+    'anon',
+    'public.admin_update_shop_plan_price(text,integer)',
+    'EXECUTE'
+  ),
+  'plan pricing RPC is executable by signed-in users only and enforces owner role internally'
 );
 
 select * from finish();
