@@ -16,12 +16,11 @@ max_client_conn = 200
 [auth]
 enabled = true
 site_url = "https://babacybercafe.in"
-additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login"]
+additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login", "https://babacybercafe.in/smart-shop-qr"]
 
 [auth.email]
-enabled = true
 double_confirm_changes = true
-enable_confirmations = false
+enable_confirmations = true
 max_frequency = "1m"
 secure_password_change = false
 
@@ -80,7 +79,6 @@ verify_jwt = false
 [functions.admin-delete-application]
 verify_jwt = true
 
-
 [auth.email.template.confirmation]
 subject = "Confirm your email address"
 content_path = "./supabase/templates/confirmation.html"
@@ -116,3 +114,6 @@ verify_jwt = false
 
 [functions.smart-shop-checkout]
 verify_jwt = true
+
+[functions.smart-shop-auth]
+verify_jwt = false
