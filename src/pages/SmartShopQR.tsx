@@ -327,18 +327,22 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
         if (uploadError) throw uploadError;
         uploadedPath = path;
       }
-      const { data, error } = await supabase.from("shop_profiles").insert({
-        owner_id: userId, shop_name: form.shop_name.trim(), slug: (slugify(form.shop_name).slice(0,57) || "shop") + "-" + userId.slice(0,12),
-        owner_name: form.owner_name.trim(), phone: form.phone.replace(/[\s()-]/g,""),
-        email: form.email.trim() || null, category: form.category, description: form.description.trim(),
-        address: form.address.trim(), logo_path: path, facebook_url: form.facebook_url.trim() || null,
-        instagram_url: form.instagram_url.trim() || null,
-        whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : null,
-        upi_id: form.upi_id.trim() || null, plan_code: "free",
-        public_display_consent: publicConsent,
-      }).select("*").single();
+      const { data, error } = await supabase.functions.invoke("smart-shop-auth", {
+        body: {
+          action: "complete_registration",
+          shop: {
+            shop_name: form.shop_name.trim(), owner_name: form.owner_name.trim(),
+            phone: form.phone.replace(/[\s()-]/g, ""), email: form.email.trim(),
+            category: form.category, description: form.description.trim(), address: form.address.trim(),
+            logo_path: path, facebook_url: form.facebook_url.trim(), instagram_url: form.instagram_url.trim(),
+            whatsapp_number: form.whatsapp_number ? cleanPhone(form.whatsapp_number) : "",
+            upi_id: form.upi_id.trim(), public_display_consent: publicConsent,
+          },
+        },
+      });
       if (error) throw error;
-      onCreated(data as Shop);
+      if (!data?.registered || !data?.shop?.id) throw new Error(data?.error || "Shop registration could not be completed.");
+      onCreated(data.shop as Shop);
     } catch (error) {
       if (uploadedPath) await supabase.storage.from("shop-logos").remove([uploadedPath]);
       setNotice(error instanceof Error ? error.message : "Shop registration failed. Please try again.");
@@ -760,27 +764,31 @@ export default function SmartShopQR() {
       if (shopName.length < 2 || ownerName.length < 2 || !/^\+?[0-9]{10,15}$/.test(phone) || draft.public_display_consent !== true) {
         setShopResult({ userId, shop: null }); return;
       }
-      const { data: created, error: createError } = await client.from("shop_profiles").insert({
-        owner_id: userId, shop_name: shopName,
-        slug: (slugify(shopName).slice(0, 57) || "shop") + "-" + userId.slice(0, 12),
-        owner_name: ownerName, phone,
-        email: typeof draft.email === "string" && draft.email.trim() ? draft.email.trim() : authData.user?.email ?? null,
-        category: categories.includes(String(draft.category)) ? draft.category : "Other",
-        description: typeof draft.description === "string" ? draft.description.trim().slice(0, 600) : "",
-        address: typeof draft.address === "string" ? draft.address.trim().slice(0, 300) : "",
-        facebook_url: typeof draft.facebook_url === "string" && validHttpUrl(draft.facebook_url) ? draft.facebook_url.trim() || null : null,
-        instagram_url: typeof draft.instagram_url === "string" && validHttpUrl(draft.instagram_url) ? draft.instagram_url.trim() || null : null,
-        whatsapp_number: typeof draft.whatsapp_number === "string" && /^[0-9]{10,15}$/.test(cleanPhone(draft.whatsapp_number)) ? cleanPhone(draft.whatsapp_number) : null,
-        upi_id: typeof draft.upi_id === "string" && /^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(draft.upi_id) ? draft.upi_id.trim() : null,
-        plan_code: "free", public_display_consent: true,
-      }).select("*").single();
+      const { data: completed, error: completeError } = await client.functions.invoke("smart-shop-auth", {
+        body: {
+          action: "complete_registration",
+          shop: {
+            shop_name: shopName, owner_name: ownerName, phone,
+            email: typeof draft.email === "string" && draft.email.trim() ? draft.email.trim() : authData.user?.email ?? "",
+            category: categories.includes(String(draft.category)) ? draft.category : "Other",
+            description: typeof draft.description === "string" ? draft.description.trim().slice(0, 600) : "",
+            address: typeof draft.address === "string" ? draft.address.trim().slice(0, 300) : "",
+            facebook_url: typeof draft.facebook_url === "string" && validHttpUrl(draft.facebook_url) ? draft.facebook_url.trim() : "",
+            instagram_url: typeof draft.instagram_url === "string" && validHttpUrl(draft.instagram_url) ? draft.instagram_url.trim() : "",
+            whatsapp_number: typeof draft.whatsapp_number === "string" ? cleanPhone(draft.whatsapp_number) : "",
+            upi_id: typeof draft.upi_id === "string" ? draft.upi_id.trim() : "",
+            public_display_consent: true,
+          },
+        },
+      });
       if (!live) return;
-      if (createError) {
+      if (completeError || !completed?.registered || !completed?.shop?.id) {
         const { data: recovered } = await client.from("shop_profiles").select("*").eq("owner_id", userId).maybeSingle();
-        if (live) setShopResult({ userId, shop: recovered as Shop | null }); return;
+        if (live) setShopResult({ userId, shop: recovered as Shop | null });
+        return;
       }
-      await client.auth.updateUser({ data: { smart_shop_registration_draft: null } });
-      if (live) setShopResult({ userId, shop: created as Shop });
+      setUsernameReady(true);
+      if (live) setShopResult({ userId, shop: completed.shop as Shop });
     })();
     return () => { live = false; };
   }, [userId]);
