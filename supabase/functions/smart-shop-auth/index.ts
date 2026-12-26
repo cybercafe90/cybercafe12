@@ -214,14 +214,19 @@ Deno.serve(async (request) => {
         if (metadataError) throw new Error('Username could not be saved to the account.')
       }
 
+      const { data: existingShop, error: shopLookupError } = await admin.from('shop_profiles')
+        .select('id').eq('owner_id', user.id).limit(1).maybeSingle()
+      if (shopLookupError) throw new Error('Shop account status could not be checked.')
       let welcomeEmailSent = false
-      try { welcomeEmailSent = await sendWelcomeEmail(admin, user.id, user.email, username) } catch { welcomeEmailSent = false }
+      if (existingShop) {
+        try { welcomeEmailSent = await sendWelcomeEmail(admin, user.id, user.email, username) } catch { welcomeEmailSent = false }
+      }
       return response(request, {
         registered: true,
         welcomeEmailSent,
-        message: welcomeEmailSent
-          ? 'Your username and login address have been emailed to you.'
-          : 'Your account is ready. The welcome email could not be sent; you can still continue.',
+        message: existingShop
+          ? (welcomeEmailSent ? 'Your username and login address have been emailed to you.' : 'Your username is saved. You can continue to your shop dashboard.')
+          : 'Your username is saved. Your shop setup will finish next.',
       }, 200, { 'Cache-Control': 'no-store' })
     }
 
