@@ -191,11 +191,17 @@ export default function SmartShopQRControlCentre() {
   async function moderate(shop: Shop, patch: Partial<Shop>, action: string) {
     if (!supabase || !authorized) return;
     setLoading(true); setError(""); setNotice("");
-    const { data, error: updateError } = await supabase.from("shop_profiles").update(patch).eq("id", shop.id).select("id,shop_name,slug,owner_id,owner_name,phone,email,category,logo_path,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").single();
-    if (updateError) { setError(updateError.message); setLoading(false); return; }
-    setShops(old => old.map(s => s.id === shop.id ? data as Shop : s));
-    setNotice(action + " · " + shop.shop_name);
-    await load();
+    try {
+      const { data, error: updateError } = await supabase.from("shop_profiles").update(patch).eq("id", shop.id).select("id,shop_name,slug,owner_id,owner_name,phone,email,category,logo_path,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").single();
+      if (updateError) throw updateError;
+      setShops(old => old.map(s => s.id === shop.id ? data as Shop : s));
+      await load();
+      setNotice(action + " · " + shop.shop_name);
+    } catch (error) {
+      setError(error instanceof Error ? "Could not update shop: " + error.message : "Could not update this shop. Please retry.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function permanentlyDeleteShop(shop: Shop) {
@@ -211,68 +217,89 @@ export default function SmartShopQRControlCentre() {
     if (!finalConfirmation) return;
 
     setLoading(true); setError(""); setNotice("");
-    const { data, error: deleteError } = await supabase.rpc("admin_delete_shop_permanently", {
-      p_shop_id: shop.id,
-      p_confirm_shop_name: confirmation,
-    });
-    if (deleteError) {
-      setError("Could not permanently delete shop: " + deleteError.message);
-      setLoading(false);
-      return;
-    }
-
-    setShops(old => old.filter(item => item.id !== shop.id));
-    setPayments(old => old.filter(item => item.shop_id !== shop.id));
-    setSubscriptions(old => old.filter(item => item.shop_id !== shop.id));
-    setTickets(old => old.filter(item => item.shop_id !== shop.id));
-    setAudit(old => old.filter(item => item.shop_id !== shop.id));
-    const logoPath = shop.logo_path || (data && typeof data === "object" && "logo_path" in data ? String((data as {logo_path?: unknown}).logo_path || "") : "");
-    if (logoPath) {
-      const { error: storageError } = await supabase.storage.from("shop-logos").remove([logoPath]);
-      if (storageError) {
-        setNotice(shop.shop_name + " was permanently deleted from the database. Logo file cleanup needs administrator attention: " + storageError.message);
-        setLoading(false);
-        return;
+    let databaseDeleted = false;
+    try {
+      const { data, error: deleteError } = await supabase.rpc("admin_delete_shop_permanently", {
+        p_shop_id: shop.id,
+        p_confirm_shop_name: confirmation,
+      });
+      if (deleteError) throw deleteError;
+      databaseDeleted = true;
+      setShops(old => old.filter(item => item.id !== shop.id));
+      setPayments(old => old.filter(item => item.shop_id !== shop.id));
+      setSubscriptions(old => old.filter(item => item.shop_id !== shop.id));
+      setTickets(old => old.filter(item => item.shop_id !== shop.id));
+      setAudit(old => old.filter(item => item.shop_id !== shop.id));
+      const logoPath = shop.logo_path || (data && typeof data === "object" && "logo_path" in data ? String((data as {logo_path?: unknown}).logo_path || "") : "");
+      if (logoPath) {
+        const { error: storageError } = await supabase.storage.from("shop-logos").remove([logoPath]);
+        if (storageError) {
+          setNotice(shop.shop_name + " was deleted from the database, but its logo file needs administrator cleanup: " + storageError.message);
+          return;
+        }
       }
+      await load();
+      setNotice(shop.shop_name + " and its associated Smart Shop QR records were permanently deleted.");
+    } catch (error) {
+      setError(databaseDeleted
+        ? "Shop records were deleted, but a follow-up cleanup failed. Check the shop logo storage object. " + (error instanceof Error ? error.message : "")
+        : "Could not permanently delete shop: " + (error instanceof Error ? error.message : "Please retry."));
+    } finally {
+      setLoading(false);
     }
-    await load();
-    setNotice(shop.shop_name + " and its associated Smart Shop QR records were permanently deleted.");
   }
 
   async function createTicket(event: FormEvent) {
     event.preventDefault();
     if (!supabase || !ticketShop || ticketSubject.trim().length < 3) return;
     setTicketBusy(true); setError(""); setNotice("");
-    const { error: insertError } = await supabase.from("shop_service_requests").insert({
-      shop_id: ticketShop, subject: ticketSubject.trim(), description: ticketDescription.trim(),
-      priority: ticketPriority, status: "open", created_by: userId,
-    });
-    setTicketBusy(false);
-    if (insertError) { setError(insertError.message); return; }
-    setTicketSubject(""); setTicketDescription(""); setTicketShop(""); setTicketPriority("normal");
-    setNotice("Servicing request created.");
-    await load();
+    try {
+      const { error: insertError } = await supabase.from("shop_service_requests").insert({
+        shop_id: ticketShop, subject: ticketSubject.trim(), description: ticketDescription.trim(),
+        priority: ticketPriority, status: "open", created_by: userId,
+      });
+      if (insertError) throw insertError;
+      setTicketSubject(""); setTicketDescription(""); setTicketShop(""); setTicketPriority("normal");
+      await load();
+      setNotice("Servicing request created.");
+    } catch (error) {
+      setError(error instanceof Error ? "Could not create service request: " + error.message : "Could not create service request. Please retry.");
+    } finally {
+      setTicketBusy(false);
+    }
   }
 
   async function updateTicket(ticket: Ticket, status: Ticket["status"]) {
     if (!supabase || !authorized) return;
-    setLoading(true);
-    const { error: updateError } = await supabase.from("shop_service_requests").update({ status, updated_at: new Date().toISOString() }).eq("id", ticket.id);
-    if (updateError) setError(updateError.message);
-    else setNotice("Request status updated.");
-    await load();
+    setLoading(true); setError(""); setNotice("");
+    try {
+      const { error: updateError } = await supabase.from("shop_service_requests").update({ status, updated_at: new Date().toISOString() }).eq("id", ticket.id);
+      if (updateError) throw updateError;
+      await load();
+      setNotice("Request status updated.");
+    } catch (error) {
+      setError(error instanceof Error ? "Could not update service request: " + error.message : "Could not update service request. Please retry.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function togglePlanFeature(plan: Plan, feature: string) {
     if (!supabase || !authorized || !["basic","starter","pro","business"].includes(plan.code)) return;
     const next = feature === "qr_styles" ? (Number(plan.features?.qr_styles) === 2 ? 1 : 2) : plan.features?.[feature] !== true;
     setLoading(true); setError(""); setNotice("");
-    const { error: updateError } = await supabase.rpc("admin_update_shop_plan_features", {
-      p_plan_code: plan.code, p_features: { [feature]: next },
-    });
-    if (updateError) setError("Could not update plan feature: " + updateError.message);
-    else { setPlans(old => old.map(item => item.code === plan.code ? { ...item, features: { ...item.features, [feature]: next } } : item)); setNotice(plan.name + " · " + feature.replace(/_/g," ") + (next ? " enabled" : " disabled")); }
-    setLoading(false);
+    try {
+      const { error: updateError } = await supabase.rpc("admin_update_shop_plan_features", {
+        p_plan_code: plan.code, p_features: { [feature]: next },
+      });
+      if (updateError) throw updateError;
+      setPlans(old => old.map(item => item.code === plan.code ? { ...item, features: { ...item.features, [feature]: next } } : item));
+      setNotice(plan.name + " · " + feature.replace(/_/g," ") + (next ? " enabled" : " disabled"));
+    } catch (error) {
+      setError(error instanceof Error ? "Could not update plan feature: " + error.message : "Could not update plan feature. Please retry.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function savePlanPrice(plan: Plan) {
@@ -284,13 +311,19 @@ export default function SmartShopQRControlCentre() {
     if (!Number.isSafeInteger(pricePaise) || pricePaise < 100 || pricePaise > 100000000) { setError("Plan price must be between ₹1 and ₹10,00,000."); return; }
     if (pricePaise === plan.price_paise) { setNotice("No price change to save."); return; }
     setLoading(true); setError(""); setNotice("");
-    const { data, error: updateError } = await supabase.rpc("admin_update_shop_plan_price", { p_plan_code: plan.code, p_price_paise: pricePaise });
-    if (updateError) { setError("Could not update " + plan.name + " price: " + updateError.message); setLoading(false); return; }
-    const savedPrice = typeof data === "number" ? data : pricePaise;
-    setPlans(old => old.map(item => item.code === plan.code ? { ...item, price_paise: savedPrice } : item));
-    setPriceDrafts(old => ({ ...old, [plan.code]: (savedPrice / 100).toFixed(2) }));
-    setNotice(plan.name + " price updated to " + money(savedPrice) + ". New checkouts use this amount; existing orders and subscriptions retain their recorded amounts.");
-    setLoading(false); await load();
+    try {
+      const { data, error: updateError } = await supabase.rpc("admin_update_shop_plan_price", { p_plan_code: plan.code, p_price_paise: pricePaise });
+      if (updateError) throw updateError;
+      const savedPrice = typeof data === "number" ? data : pricePaise;
+      setPlans(old => old.map(item => item.code === plan.code ? { ...item, price_paise: savedPrice } : item));
+      setPriceDrafts(old => ({ ...old, [plan.code]: (savedPrice / 100).toFixed(2) }));
+      await load();
+      setNotice(plan.name + " price updated to " + money(savedPrice) + ". New checkouts use this amount; existing orders and subscriptions retain their recorded amounts.");
+    } catch (error) {
+      setError(error instanceof Error ? "Could not update " + plan.name + " price: " + error.message : "Could not update plan price. Please retry.");
+    } finally {
+      setLoading(false);
+    }
   }
   function exportCsv(kind: "shops" | "payments" | "subscriptions" | "servicing") {
     const rows = kind === "shops" ? shops : kind === "payments" ? payments : kind === "subscriptions" ? subscriptions : tickets;
