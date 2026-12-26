@@ -331,7 +331,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
           action: "complete_registration",
           shop: {
             shop_name: form.shop_name.trim(), owner_name: form.owner_name.trim(),
-            phone: form.phone.replace(/[\\s()-]/g, ""), email: form.email.trim(),
+            phone: form.phone.replace(/[\s()-]/g, ""), email: form.email.trim(),
             category: form.category, description: form.description.trim(), address: form.address.trim(),
             logo_path: path, facebook_url: form.facebook_url.trim(), instagram_url: form.instagram_url.trim(),
             google_reviews_url: form.google_reviews_url.trim(),
