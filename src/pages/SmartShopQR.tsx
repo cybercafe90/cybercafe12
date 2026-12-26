@@ -119,15 +119,11 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
         if (error) throw error;
         setNotice("If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.");
       } else if (mode === "register") {
-        const normalizedUsername = username.trim().toLowerCase();
-        if (!/^[a-z0-9_]{3,24}$/.test(normalizedUsername)) {
-          throw new Error("Username must be 3–24 characters using lowercase letters, numbers or underscores.");
-        }
         const { data, error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
           password,
           options: {
-            data: { smart_shop_username: normalizedUsername, ...(draft ? { smart_shop_registration_draft: draft } : {}) },
+            data: { ...(draft ? { smart_shop_registration_draft: draft } : {}) },
             emailRedirectTo: origin + "/smart-shop-qr",
           },
         });
@@ -137,13 +133,13 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
           setUsername(email.trim().toLowerCase());
           throw new Error("An account already exists for this email. Sign in with your email and password instead of registering again.");
         }
-        setUsername(normalizedUsername);
+        setUsername("");
         setPassword("");
         if (data.session) {
           setNotice("Account created. Your secure shop workspace is opening.");
         } else {
           setMode("verify");
-          setNotice("We sent an email verification message. Open it to confirm your email address. Your username will be activated automatically after verification.");
+          setNotice("We sent an email verification message. After confirming it, you will choose your username and finish shop setup.");
         }
       } else {
         const normalizedUsername = username.trim().toLowerCase();
@@ -175,15 +171,13 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
       ? "Enter your registered email. We will send a secure password-reset link."
       : mode === "verify"
         ? "Confirm the email address you used during registration. This protects your account and username."
-        : "Use a unique username and password to secure your shop dashboard."}</p>
+        : "Create your account with email and password. After email verification, you will choose your username."}</p>
     <form className="smartqr-form" onSubmit={submit}>
       {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
-      {mode !== "recovery" && mode !== "verify" && <>
-        <label>{mode === "register" ? "Choose username" : "Username or email"}
-          <input type="text" autoComplete="username" minLength={3} maxLength={mode === "register" ? 24 : 254} pattern={mode === "register" ? "[A-Za-z0-9_]{3,24}" : undefined} required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder={mode === "register" ? "e.g. myshop_01" : "username or you@example.com"}/>
-        </label>
-        <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>
-      </>}
+      {mode === "login" && <label>Username or email
+        <input type="text" autoComplete="username" minLength={3} maxLength={254} required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="username or you@example.com"/>
+      </label>}
+      {mode !== "recovery" && mode !== "verify" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
       {mode !== "verify" && <button className="smartqr-primary" disabled={busy || !supabase}>
         {busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>}
@@ -824,7 +818,7 @@ export default function SmartShopQR() {
   if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
     : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
-    : usernameReady === false ? <UsernameSetupPanel onSaved={()=>setUsernameReady(true)}/>
+    : usernameReady === false ? <UsernameSetupPanel onSaved={()=>{setUsernameReady(true);setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}/>
     : bootstrapError && !shop ? <div className="smartqr-empty" role="alert"><h2>Registration needs one more step</h2><p>{bootstrapError}</p><button className="smartqr-primary" type="button" onClick={()=>{setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}>Retry secure setup</button></div>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
     : <Registration userId={userId} onCreated={created=>{setShopResult({userId,shop:created});navigate("/smart-shop-qr",{replace:true});}}/>}</Shell>;
