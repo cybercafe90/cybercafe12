@@ -12,7 +12,7 @@ function normalizeUsername(value: unknown) {
 }
 
 async function currentUser(request: Request) {
-  const token = request.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]
+  const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
   const url = Deno.env.get('SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
   if (!token || !url || !anonKey) return null
@@ -59,7 +59,7 @@ async function sendWelcomeEmail(admin: ReturnType<typeof serviceClient>, userId:
     const setupUrl = linkData?.properties?.action_link
     if (linkError || !setupUrl) throw new Error('Secure password link could not be generated.')
 
-    const plainText = `Welcome!\\n\\nGreetings from BABA'S CYBER CAFE.\\n\\nUsername: ${username}\\nPassword: Set or reset your password securely: ${setupUrl}\\nLogin URL: ${LOGIN_URL}\\n\\nThank you.`
+    const plainText = `Welcome!\n\nGreetings from BABA'S CYBER CAFE.\n\nUsername: ${username}\nPassword: Set or reset your password securely: ${setupUrl}\nLogin URL: ${LOGIN_URL}\n\nThank you.`
     const html = `<div style="font-family:Arial,sans-serif;line-height:1.65;color:#172033"><p>Welcome!</p><p>Greetings from BABA'S CYBER CAFE.</p><p><strong>Username:</strong> ${escapeHtml(username)}<br><strong>Password:</strong> <a href="${escapeHtml(setupUrl)}">Set or reset your password securely</a><br><strong>Login URL:</strong> <a href="${LOGIN_URL}">${LOGIN_URL}</a></p><p>Thank you.</p></div>`
     const providerResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
