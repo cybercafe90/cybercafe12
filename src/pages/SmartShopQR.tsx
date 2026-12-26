@@ -320,7 +320,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     try {
       const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id,status,is_published").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
-      if (existing && !(existing.status === "suspended" && !existing.is_published)) throw new Error("This account already has an active shop. Sign in to manage it.");
+      if (existing && !(["suspended", "archived"].includes(existing.status) && !existing.is_published)) throw new Error("This account already has an active shop. Sign in to manage it.");
       if (file && path) {
         const { error: uploadError } = await supabase.storage.from("shop-logos").upload(path, file, { contentType: file.type, upsert: false });
         if (uploadError) throw uploadError;
@@ -767,7 +767,7 @@ export default function SmartShopQR() {
       if (!live) return;
       if (lookupError) { setShopResult({ userId, shop: null }); return; }
       if (existing) {
-        if (existing.status === "suspended" && !existing.is_published) {
+        if (["suspended", "archived"].includes(existing.status) && !existing.is_published) {
           setShopResult({ userId, shop: null });
           return;
         }
