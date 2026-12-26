@@ -87,6 +87,8 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [catalogueNotice, setCatalogueNotice] = useState("");
+  const [catalogueReady, setCatalogueReady] = useState(false);
+  const [entitlementReady, setEntitlementReady] = useState(false);
   const [activePlan, setActivePlan] = useState(planCode);
   const [planExpiry, setPlanExpiry] = useState(planExpiresAt ?? null);
   const [planActive, setPlanActive] = useState(false);
@@ -95,28 +97,52 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   const [lastOrder, setLastOrder] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!supabase) return;
-    const [entitlementResult, plansResult, paymentsResult] = await Promise.all([
-      supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
-      supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
-      supabase.from("shop_payment_orders")
-        .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
-        .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
-    ]);
-    const entitlement = entitlementResult.data;
-    const rows = plansResult.data;
-    const paymentRows = paymentsResult.data;
-    if (entitlement) {
-      setActivePlan(entitlement.plan_code ?? "pending");
-      onEntitlementChange?.(entitlement.plan_code ?? "pending");
-      setPlanExpiry(entitlement.plan_expires_at ?? null);
-      setPlanActive(entitlement.plan_active === true);
-      setServiceExpiry(entitlement.service_addon_expires_at ?? null);
-      setServiceActive(entitlement.service_active === true);
+    if (!supabase) {
+      setCatalogueReady(false);
+      setCatalogueNotice("Secure account service is unavailable. Current plan prices cannot be verified.");
+      return;
     }
-    if (rows?.length) { setPlans(rows as Plan[]); setCatalogueNotice(""); }
-    else { setPlans(STANDARD_PAID_PLANS); setCatalogueNotice("The live plan catalogue could not be loaded. Standard plans are shown; final prices and availability are checked securely before checkout."); }
-    if (paymentRows) setPayments(paymentRows as PaymentRecord[]);
+    try {
+      const [entitlementResult, plansResult, paymentsResult] = await Promise.all([
+        supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
+        supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
+        supabase.from("shop_payment_orders")
+          .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
+          .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
+      ]);
+      if (entitlementResult.error || !entitlementResult.data) {
+        setEntitlementReady(false);
+        setNotice("Your subscription status could not be verified. Refresh before making another payment.");
+      } else if (entitlementResult.data) {
+        setEntitlementReady(true);
+        const entitlement = entitlementResult.data;
+        setActivePlan(entitlement.plan_code ?? "pending");
+        onEntitlementChange?.(entitlement.plan_code ?? "pending");
+        setPlanExpiry(entitlement.plan_expires_at ?? null);
+        setPlanActive(entitlement.plan_active === true);
+        setServiceExpiry(entitlement.service_addon_expires_at ?? null);
+        setServiceActive(entitlement.service_active === true);
+      }
+      if (plansResult.error || !plansResult.data?.length) {
+        setPlans(STANDARD_PAID_PLANS);
+        setCatalogueReady(false);
+        setCatalogueNotice("The live plan catalogue is unavailable. Displayed prices are reference-only and checkout is disabled until current prices can be verified. Please retry.");
+      } else {
+        setPlans(plansResult.data as Plan[]);
+        setCatalogueReady(true);
+        setCatalogueNotice("");
+      }
+      if (paymentsResult.error) {
+        setNotice("Payment history could not be loaded. Refresh to try again.");
+      } else if (paymentsResult.data) {
+        setPayments(paymentsResult.data as PaymentRecord[]);
+      }
+    } catch {
+      setCatalogueReady(false);
+      setEntitlementReady(false);
+      setCatalogueNotice("The live plan catalogue could not be verified. Please check your connection and retry before purchasing.");
+      setNotice("Your shop account details could not be fully refreshed.");
+    }
   }, [shopId, onEntitlementChange]);
 
   useEffect(() => {
@@ -128,7 +154,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     if (!supabase) return;
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await new Promise(resolve => window.setTimeout(resolve, 2000));
-      const { data } = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", orderId).maybeSingle();
+      let data: { status?: string } | null = null;
+      try {
+        const result = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", orderId).maybeSingle();
+        if (!result.error) data = result.data;
+      } catch {
+        // Keep polling; never treat a network failure as a successful payment.
+      }
       if (data?.status === "paid") {
         await refresh();
         setNotice("Payment verified. Your Smart Shop purchase is now active.");
@@ -168,7 +200,11 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         theme: { color: "#00d4e8" },
         handler: () => {
           setNotice("Payment submitted. Verifying payment status with the server…");
-          void waitForWebhook(order.orderId);
+          void waitForWebhook(order.orderId).catch(() => {
+            setBusy(null);
+            setLastOrder(order.orderId);
+            setNotice("Payment was submitted, but its status could not be checked yet. Do not pay again; refresh the status later.");
+          });
         },
         modal: { ondismiss: () => { setBusy(null); setNotice("Payment window closed. If you completed payment, check the payment status before trying again."); } },
       });
@@ -182,15 +218,21 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
   async function checkStatus() {
     if (!lastOrder || !supabase) { await refresh(); return; }
     setBusy("refresh");
-    const { data } = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", lastOrder).maybeSingle();
-    if (data?.status === "paid") {
-      setLastOrder(null);
-      setNotice("Payment verified and activated.");
-    } else {
-      setNotice("Payment is not yet confirmed by Razorpay. Please do not pay again.");
+    try {
+      const { data, error } = await supabase.from("shop_payment_orders").select("status").eq("provider_order_id", lastOrder).maybeSingle();
+      if (error) throw error;
+      if (data?.status === "paid") {
+        setLastOrder(null);
+        setNotice("Payment verified and activated.");
+      } else {
+        setNotice("Payment is not yet confirmed by Razorpay. Please do not pay again.");
+      }
+      await refresh();
+    } catch {
+      setNotice("Payment status could not be checked right now. Do not pay again; retry the status check later.");
+    } finally {
+      setBusy(null);
     }
-    await refresh();
-    setBusy(null);
   }
 
   const paidPlans = plans.filter(plan => ["basic", "starter", "pro", "business"].includes(plan.code));
@@ -211,7 +253,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
         <h3>{plan.name}</h3><div className="smartplans-price">{rupees(plan.price_paise)}<small>/year</small></div>
         <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
-        <button type="button" disabled={Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
+        <button type="button" disabled={!catalogueReady || !entitlementReady || Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
           {busy === plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
           {activePlan === plan.code && planActive ? "Renew plan" : planActive ? "Available after expiry" : "Choose plan"}
         </button>
@@ -222,7 +264,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         <p>Shop profile and contact edits, QR design assistance, promotional copy updates and basic support.</p>
       </div>
       <div className="smartplans-addon-action"><b>{rupees(servicePlan.price_paise)}<small>/month</small></b>
-        <button type="button" disabled={Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
+        <button type="button" disabled={!catalogueReady || !entitlementReady || Boolean(busy)} onClick={()=>void purchase("service_addon",servicePlan.code)}>
           {busy === servicePlan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
           {serviceActive ? "Extend servicing" : "Add servicing"}
         </button>

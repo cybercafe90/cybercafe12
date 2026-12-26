@@ -202,9 +202,25 @@ Deno.serve(async (request) => {
 
       if (!existing) {
         const { error: insertError } = await admin.from('smart_shop_usernames').insert({ username, user_id: user.id })
-        if (insertError?.code === '23505')
-          return response(request, { error: 'That username is already taken. Sign in with your email and choose a different username through support.' }, 409)
-        if (insertError) throw new Error('Username could not be saved. Please retry.')
+        if (insertError?.code === '23505') {
+          // A concurrent retry for this same account is idempotent; only a
+          // username owned by another account should be reported as taken.
+          const { data: concurrentMapping, error: concurrentLookupError } = await admin
+            .from('smart_shop_usernames')
+            .select('username')
+            .eq('user_id', user.id)
+            .maybeSingle()
+          if (concurrentLookupError) throw new Error('Username status could not be checked.')
+          if (concurrentMapping?.username === username) {
+            // The same username was successfully claimed by a parallel request.
+          } else if (concurrentMapping) {
+            return response(request, { error: 'A different username is already assigned to this account. Contact support to change it.' }, 409)
+          } else {
+            return response(request, { error: 'That username is already in use. Please choose another username and try again.', code: 'USERNAME_TAKEN' }, 409)
+          }
+        } else if (insertError) {
+          throw new Error('Username could not be saved. Please retry.')
+        }
       }
 
       if (requestedUsername && user.user_metadata?.smart_shop_username !== requestedUsername) {

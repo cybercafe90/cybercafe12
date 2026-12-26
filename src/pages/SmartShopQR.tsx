@@ -73,12 +73,16 @@ function logoUrl(path: string | null) {
 }
 function useShopSession() {
   const [userId, setUserId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(Boolean(supabase));
+  const [loading, setLoading] = useState(Boolean(supabase) && !isPreviewHost);
   useEffect(() => {
-    if (!supabase) return;
+    if (isPreviewHost || !supabase) return;
     let live = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (live) { setUserId(data.user?.id ?? null); setLoading(false); }
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!live) return;
+      setUserId(error ? null : data.user?.id ?? null);
+      setLoading(false);
+    }).catch(() => {
+      if (live) { setUserId(null); setLoading(false); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (live) setUserId(session?.user.id ?? null);
@@ -97,8 +101,8 @@ function Shell({ children }: { children: ReactNode }) {
   <footer className="smartqr-footer">BABA'S SMART SHOP QR · Powered by BABA'S CYBER CAFE · Srinagar, J&amp;K</footer></main>;
 }
 
-function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: RegistrationDraft }) {
-  const [mode, setMode] = useState<"register" | "login" | "recovery" | "verify">("register");
+function AuthPanel({ onDone, draft, initialMode = "register" }: { onDone: () => void; draft?: RegistrationDraft; initialMode?: "register" | "login" }) {
+  const [mode, setMode] = useState<"register" | "login" | "recovery" | "resend" | "verify">(initialMode);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -118,6 +122,15 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
         });
         if (error) throw error;
         setNotice("If an account exists for this email, a password-reset link has been sent. Check your inbox and spam folder.");
+      } else if (mode === "resend") {
+        const normalizedEmail = email.trim().toLowerCase();
+        const { error } = await supabase.auth.resend({
+          type: "signup",
+          email: normalizedEmail,
+          options: { emailRedirectTo: origin + "/smart-shop-qr" },
+        });
+        if (error) throw error;
+        setNotice("A fresh verification link has been sent. Open the newest email link to finish account setup.");
       } else if (mode === "register") {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim().toLowerCase(),
@@ -166,36 +179,60 @@ function AuthPanel({ onDone, draft }: { onDone: () => void; draft?: Registration
 
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
     <span className="smartqr-eyebrow">SHOP OWNER ACCOUNT</span>
-    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : mode === "verify" ? "Verify your email" : "Welcome back"}</h1>
+    <h1>{mode === "register" ? "Create your shop account" : mode === "recovery" ? "Reset your password" : mode === "resend" ? "Resend verification email" : mode === "verify" ? "Verify your email" : "Welcome back"}</h1>
     <p>{mode === "recovery"
       ? "Enter your registered email. We will send a secure password-reset link."
-      : mode === "verify"
-        ? "Confirm the email address you used during registration. This protects your account and username."
-        : "Create your account with email and password. After email verification, you will choose your username."}</p>
+      : mode === "resend"
+        ? "Enter the email address used during registration. We will send a fresh confirmation link."
+        : mode === "verify"
+          ? "Confirm the email address you used during registration. This protects your account and username."
+          : "Create your account with email and password. After email verification, you will choose your username."}</p>
     <form className="smartqr-form" onSubmit={submit}>
-      {(mode === "register" || mode === "recovery") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
+      {(mode === "register" || mode === "recovery" || mode === "resend") && <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label>}
       {mode === "login" && <label>Username or email
         <input type="text" autoComplete="username" minLength={3} maxLength={254} required value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} placeholder="username or you@example.com"/>
       </label>}
-      {mode !== "recovery" && mode !== "verify" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
+      {mode !== "recovery" && mode !== "resend" && mode !== "verify" && <label>Password<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={256} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters"/></label>}
       {notice && <div className="smartqr-notice" role="status">{notice}</div>}
       {mode !== "verify" && <button className="smartqr-primary" disabled={busy || !supabase}>
         {busy ? <LoaderCircle className="spin" size={17}/> : <LogIn size={17}/>}
-        {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : "Sign in"}
+        {mode === "register" ? "Register my account" : mode === "recovery" ? "Send reset link" : mode === "resend" ? "Resend verification email" : "Sign in"}
       </button>}
     </form>
     <div className="smartqr-auth-links">
-      {mode === "login" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>}
-      {mode !== "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
+      {mode === "login" && <>
+        <button type="button" className="smartqr-text-link" onClick={()=>{setMode("recovery");setNotice("");setEmail("");}}>Forgot password?</button>
+        <button type="button" className="smartqr-text-link" onClick={()=>{setMode("resend");setNotice("");setEmail("");setPassword("");}}>Resend verification email</button>
+      </>}
+      {mode !== "verify" && mode !== "resend" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode(mode === "register" ? "login" : "register");setNotice("");setPassword("");}}>
         {mode === "register" ? "Already registered? Sign in" : "Create a new account"}
       </button>}
-      {mode === "verify" && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("After confirming your email, sign in with your chosen username and password.");setPassword("");}}>Back to sign in</button>}
+      {(mode === "verify" || mode === "resend") && <button type="button" className="smartqr-text-link" onClick={()=>{setMode("login");setNotice("Sign in after confirming your email. If the link expired, use Resend verification email.");setPassword("");}}>Back to sign in</button>}
+      {mode === "verify" && <button type="button" className="smartqr-text-link" disabled={busy} onClick={()=>{setMode("resend");setNotice("");}}>Resend verification email</button>}
     </div>
     <p className="smartqr-privacy-note">Your password is securely processed by Supabase Auth. It is never included in welcome emails or stored in the Smart Shop profile database.</p>
   </section></div>;
 }
 
 
+
+async function getSmartShopFunctionErrorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as { error?: unknown };
+        if (typeof payload.error === "string" && payload.error.trim()) return payload.error;
+      } catch {
+        // Fall through to the SDK message when the response is not JSON.
+      }
+    }
+  }
+  if (error instanceof Error && error.message && !/edge function returned a non-2xx status code/i.test(error.message)) {
+    return error.message;
+  }
+  return fallback;
+}
 
 function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
   const [username, setUsername] = useState("");
@@ -216,7 +253,10 @@ function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
       setNotice(data.welcomeEmailSent ? "Username saved. Your secure welcome email has been sent." : "Username saved. Continue to shop setup; your welcome email will arrive after registration is completed.");
       onSaved();
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not save your username.");
+      setNotice(await getSmartShopFunctionErrorMessage(
+        error,
+        "Could not save your username. If the username is already in use, choose another and retry."
+      ));
     } finally { setBusy(false); }
   }
   return <div className="smartqr-auth-wrap"><section className="smartqr-form-card">
@@ -230,7 +270,7 @@ function UsernameSetupPanel({ onSaved }: { onSaved: () => void }) {
   </section></div>;
 }
 
-function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDraft) => void }) {
+function RegistrationStart({ onContinue, onSignIn }: { onContinue: (draft: RegistrationDraft) => void; onSignIn: () => void }) {
   const [form, setForm] = useState<ShopForm>(emptyForm);
   const [consent, setConsent] = useState(false);
   const [review, setReview] = useState(false);
@@ -282,6 +322,7 @@ function RegistrationStart({ onContinue }: { onContinue: (draft: RegistrationDra
       {notice && <div className="smartqr-notice is-error" role="alert">{notice}</div>}
       <button className="smartqr-primary" type="submit"><Store size={17}/> Review and continue</button>
     </form>
+    <div className="smartqr-auth-links"><button type="button" className="smartqr-text-link" onClick={onSignIn}>Already have a shop account? Sign in</button></div>
   </section></div>;
 }
 
@@ -456,7 +497,7 @@ function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCo
   useEffect(() => {
     if (!supabase || features.analytics !== true) return;
     let live = true;
-    void supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays }).then(({ data, error }) => {
+    void Promise.resolve(supabase.rpc("get_shop_scan_analytics", { p_shop_id: shopId, p_days: analyticsDays })).then(({ data, error }) => {
       if (!live) return;
       if (error || !data || (data as {entitled?:boolean}).entitled !== true || !Array.isArray((data as ShopAnalytics).daily)) {
         setUnavailable(true);
@@ -464,6 +505,8 @@ function AnalyticsPanel({ shopId, planCode, features }: { shopId: string; planCo
       }
       setAnalytics(data as ShopAnalytics);
       setUnavailable(false);
+    }).catch(() => {
+      if (live) setUnavailable(true);
     });
     return () => { live = false; };
   }, [shopId, planCode, features.analytics, analyticsDays]);
@@ -495,26 +538,37 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [notice, setNotice] = useState("");
   const refresh = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase) { setLoadingRequests(false); return; }
     setLoadingRequests(true);
-    const { data, error } = await supabase.from("shop_service_requests")
-      .select("id,subject,description,status,priority,created_at")
-      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
-    if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
-    else setRequests((data ?? []) as CustomerServiceRequest[]);
-    setLoadingRequests(false);
+    try {
+      const { data, error } = await supabase.from("shop_service_requests")
+        .select("id,subject,description,status,priority,created_at")
+        .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20);
+      if (error) throw error;
+      setRequests((data ?? []) as CustomerServiceRequest[]);
+      setNotice("");
+    } catch {
+      setNotice("Your service requests could not be loaded. Please refresh later.");
+    } finally {
+      setLoadingRequests(false);
+    }
   }, [shopId]);
   useEffect(() => {
     if (!supabase) return;
     let live = true;
-    void supabase.from("shop_service_requests")
+    void Promise.resolve(supabase.from("shop_service_requests")
       .select("id,subject,description,status,priority,created_at")
-      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20)
+      .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(20))
       .then(({ data, error }) => {
         if (!live) return;
         if (error) setNotice("Your service requests could not be loaded. Please refresh later.");
         else setRequests((data ?? []) as CustomerServiceRequest[]);
         setLoadingRequests(false);
+      }).catch(() => {
+        if (live) {
+          setNotice("Your service requests could not be loaded. Please refresh later.");
+          setLoadingRequests(false);
+        }
       });
     return () => { live = false; };
   }, [shopId]);
@@ -522,17 +576,20 @@ function CustomerServiceRequests({ shopId, ownerId }: { shopId: string; ownerId:
     event.preventDefault();
     if (!supabase || subject.trim().length < 3) return;
     setBusy(true); setNotice("");
-    const { error } = await supabase.from("shop_service_requests").insert({
-      shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
-      priority: "normal", status: "open",
-    });
-    if (error) setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
-    else {
+    try {
+      const { error } = await supabase.from("shop_service_requests").insert({
+        shop_id: shopId, created_by: ownerId, subject: subject.trim(), description: description.trim(),
+        priority: "normal", status: "open",
+      });
+      if (error) throw error;
       setSubject(""); setDescription("");
-      setNotice("Request submitted. You can follow its progress below.");
       await refresh();
+      setNotice("Request submitted. You can follow its progress below.");
+    } catch {
+      setNotice("We could not submit your request. Please try again or contact support@babacybercafe.in.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
   return <section className="smartqr-form-card smartqr-customer-support">
     <div className="smartqr-card-heading"><span className="smartqr-step"><MessageCircle size={18}/></span><div><h2>Help &amp; service requests</h2><p>Send a request to BABA'S CYBER CAFE and track its progress here.</p></div></div>
@@ -560,6 +617,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   const logoPreview = useMemo(() => logoFile ? URL.createObjectURL(logoFile) : "", [logoFile]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [entitlementError, setEntitlementError] = useState("");
   useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [form, setForm] = useState<ShopForm>({
     shop_name:shop.shop_name, owner_name:shop.owner_name, phone:shop.phone, email:shop.email ?? "",
@@ -571,9 +629,16 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   useEffect(() => {
     let live = true;
     void Promise.resolve().then(async () => {
-      if (!supabase) return;
-      const { data } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
-      if (live && data?.plan_code) { setEffectivePlan(data.plan_code); setEffectiveFeatures((data.features ?? {}) as Record<string, unknown>); }
+      if (!supabase) throw new Error("Secure account service is unavailable.");
+      const { data, error } = await supabase.rpc("get_shop_entitlement", { p_shop_id: shop.id });
+      if (error) throw error;
+      if (!live) return;
+      if (!data?.plan_code) throw new Error("No active shop entitlement was returned.");
+      setEntitlementError("");
+      setEffectivePlan(data.plan_code);
+      setEffectiveFeatures((data.features ?? {}) as Record<string, unknown>);
+    }).catch(() => {
+      if (live) setEntitlementError("Your plan status could not be verified. Refresh your dashboard before making a payment or changing your shop profile.");
     });
     return () => { live = false; };
   }, [shop.id, effectivePlan]);
@@ -635,6 +700,7 @@ function Dashboard({ shop, onShopUpdated }: { shop: Shop; onShopUpdated: (shop: 
   return <><div className="smartqr-dashboard-head"><div><span className="smartqr-eyebrow">SHOP OWNER DASHBOARD</span><h1>{shop.shop_name}</h1><p>Manage your shop identity, customer links and QR codes.</p></div><button className="smartqr-outline" onClick={logout}><LogOut size={15}/> Sign out</button></div>
     <div className="smartqr-status-row"><span>Plan: <b>{effectivePlan}</b></span><span>Status: <b className="smartqr-status status-approved">{shop.status}</b></span><span>Payment: <b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Awaiting payment" : "Verified"}</b></span><span>Public profile: <b>{effectivePlan !== "pending" && effectivePlan !== "expired" && shop.public_display_consent ? "Published" : "Waitlisted"}</b></span></div>
     <div className="smartqr-metrics"><div><small>Shop ID</small><b>{shop.id.slice(0,8).toUpperCase()}</b></div><div><small>Plan</small><b>{effectivePlan.toUpperCase()}</b></div><div><small>QR access</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Locked" : "Active"}</b></div><div><small>Publication</small><b>{effectivePlan === "pending" || effectivePlan === "expired" ? "Waitlist" : "Published"}</b></div></div>
+    {entitlementError && <div className="smartqr-notice" role="alert">{entitlementError}</div>}
     <SmartShopPlans shopId={shop.id} planCode={shop.plan_code} planExpiresAt={shop.plan_expires_at} serviceExpiresAt={shop.service_addon_expires_at} onEntitlementChange={setEffectivePlan}/><AnalyticsPanel shopId={shop.id} planCode={effectivePlan} features={effectiveFeatures}/>{effectiveFeatures.priority_support === true || effectiveFeatures.assisted_setup === true ? <CustomerServiceRequests shopId={shop.id} ownerId={shop.owner_id}/> : <section className="smartqr-form-card smartqr-customer-support"><h2>Priority support</h2><p>Dedicated service requests are included with Pro and Business plans. Upgrade your plan to unlock priority support and request tracking.</p></section>}<div className="smartqr-dashboard-grid"><section className="smartqr-form-card"><div className="smartqr-card-heading"><span className="smartqr-step"><Store size={18}/></span><div><h2>Shop profile</h2><p>Your customer-facing details.</p></div></div>
       <div className="smartqr-profile-row">{shop.logo_path ? <img src={logoUrl(shop.logo_path)} alt="Shop logo"/> : <span className="smartqr-profile-logo-fallback"><Store size={24}/></span>}<div><b>{shop.shop_name}</b><small>{shop.category} · {shop.owner_name}</small>{effectivePlan !== "pending" && effectivePlan !== "expired" ? <a href={url} target="_blank" rel="noreferrer">View public profile <ArrowUpRight size={13}/></a> : <small>Your public link will activate after verified payment.</small>}</div></div>
       <div className="smartqr-profile-facts"><p><Phone size={15}/> {shop.phone}</p>{shop.address && <p><MapPin size={15}/> {shop.address}</p>}{shop.whatsapp_number && <p><MessageCircle size={15}/> {shop.whatsapp_number}</p>}</div>
@@ -660,15 +726,19 @@ function PublicShop({ slug }: { slug: string }) {
   useEffect(() => {
     if (!supabase) return;
     let live = true;
-    void supabase.rpc("get_public_shop_profile", { p_slug: slug }).then(({data,error}) => {
+    void Promise.resolve(supabase.rpc("get_public_shop_profile", { p_slug: slug })).then(({data,error}) => {
       if (!live) return;
       setResult({slug, shop: !error && data ? data as PublicShopProfile : null, loading: false});
+    }).catch(() => {
+      if (live) setResult({slug, shop: null, loading: false});
     });
     return () => { live = false; };
   }, [slug]);
   useEffect(() => {
-    if (!supabase) return;
-    void supabase.functions.invoke("shop-scan", { body: { slug, source } });
+    if (isPreviewHost || !supabase) return;
+    void Promise.resolve(supabase.functions.invoke("shop-scan", { body: { slug, source } })).catch(() => {
+      // Public profile rendering must not fail when optional analytics is unavailable.
+    });
   }, [slug, source]);
   const shop = result.slug === slug ? result.shop : null;
   const loading = Boolean(supabase && (result.slug !== slug || result.loading));
@@ -740,8 +810,9 @@ export default function SmartShopQR() {
   const [usernameReady, setUsernameReady] = useState<boolean | null>(null);
   const [bootstrapError, setBootstrapError] = useState("");
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const [showLogin, setShowLogin] = useState(false);
   useEffect(() => {
-    if (!userId || !supabase) return;
+    if (isPreviewHost || !userId || !supabase) return;
     let live = true;
     const client = supabase;
     void (async () => {
@@ -765,11 +836,13 @@ export default function SmartShopQR() {
         return;
       }
       setUsernameReady(false);
-    })();
+    })().catch(() => {
+      if (live) setUsernameReady(false);
+    });
     return () => { live = false; };
   }, [userId]);
   useEffect(() => {
-    if (!userId || !supabase) return;
+    if (isPreviewHost || !userId || !supabase) return;
     const client = supabase;
     let live = true;
     void (async () => {
@@ -778,7 +851,11 @@ export default function SmartShopQR() {
         client.auth.getUser(),
       ]);
       if (!live) return;
-      if (lookupError) { setShopResult({ userId, shop: null }); return; }
+      if (lookupError) {
+        setBootstrapError("Your shop profile could not be loaded. " + lookupError.message);
+        setShopResult({ userId, shop: null });
+        return;
+      }
       if (existing) {
         if (["suspended", "archived"].includes(existing.status) && !existing.is_published) {
           setShopResult({ userId, shop: null });
@@ -826,18 +903,23 @@ export default function SmartShopQR() {
       setBootstrapError("");
       setUsernameReady(true);
       if (live) setShopResult({ userId, shop: completed.shop as Shop });
-    })();
+    })().catch((error) => {
+      if (live) {
+        setBootstrapError(error instanceof Error ? error.message : "Your shop workspace could not be loaded. Please retry.");
+        setShopResult({ userId, shop: null });
+      }
+    });
     return () => { live = false; };
   }, [userId, bootstrapAttempt]);
+  if (isPreviewHost && !slug) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration, sign-in and password recovery are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   if (slug) return <PublicShop slug={slug}/>;
   if (hasPendingPasswordRecovery()) return <Shell><PasswordRecoveryPanel onComplete={()=>navigate("/smart-shop-qr",{replace:true})}/></Shell>;
   const shop = userId && shopResult?.userId === userId ? shopResult.shop : null;
   const checking = Boolean(userId && (!shopResult || shopResult.userId !== userId));
   const accountChecking = Boolean(userId && usernameReady === null);
   if (loading || checking || accountChecking) return <Shell><div className="smartqr-empty">Loading your secure shop workspace…</div></Shell>;
-  if (isPreviewHost) return <Shell><div className="smartqr-empty"><h2>Preview environment</h2><p>Shop registration and sign-in are disabled here to protect live customer accounts. Use this preview to inspect the interface only.</p></div></Shell>;
   return <Shell>{!supabase ? <div className="smartqr-empty">Secure account service is unavailable. Please contact BABA'S CYBER CAFE.</div>
-    : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : <RegistrationStart onContinue={setRegistrationDraft}/>)
+    : !userId ? (registrationDraft ? <AuthPanel onDone={()=>{}} draft={registrationDraft}/> : showLogin ? <AuthPanel onDone={()=>setShowLogin(false)} initialMode="login"/> : <RegistrationStart onContinue={setRegistrationDraft} onSignIn={()=>setShowLogin(true)}/>)
     : usernameReady === false ? <UsernameSetupPanel onSaved={()=>{setUsernameReady(true);setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}/>
     : bootstrapError && !shop ? <div className="smartqr-empty" role="alert"><h2>Registration needs one more step</h2><p>{bootstrapError}</p><button className="smartqr-primary" type="button" onClick={()=>{setBootstrapError("");setShopResult(null);setBootstrapAttempt(value=>value+1);}}>Retry secure setup</button></div>
     : shop ? <Dashboard shop={shop} onShopUpdated={updated=>setShopResult({userId,shop:updated})}/>
