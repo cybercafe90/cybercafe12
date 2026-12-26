@@ -318,7 +318,7 @@ function Registration({ userId, onCreated }: { userId: string; onCreated: (shop:
     const path = file ? `${userId}/${crypto.randomUUID()}.${extension}` : null;
     let uploadedPath: string | null = null;
     try {
-      const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id").eq("owner_id", userId).maybeSingle();
+      const { data: existing, error: lookupError } = await supabase.from("shop_profiles").select("id,status,is_published").eq("owner_id", userId).maybeSingle();
       if (lookupError) throw lookupError;
       if (existing && !(existing.status === "suspended" && !existing.is_published)) throw new Error("This account already has an active shop. Sign in to manage it.");
       if (file && path) {
