@@ -49,11 +49,12 @@ const nav = [
   { id: "security", label: "Staff & security", icon: ShieldCheck },
 ] as const;
 type Tab = typeof nav[number]["id"];
+const isPreviewHost = window.location.hostname.endsWith(".pages.dev");
 
 export default function SmartShopQRControlCentre() {
   const [tab, setTab] = useState<Tab>("overview");
   const [userId, setUserId] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(Boolean(supabase));
+  const [authLoading, setAuthLoading] = useState(Boolean(supabase) && !isPreviewHost);
   const [now, setNow] = useState(0);
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -76,10 +77,18 @@ export default function SmartShopQRControlCentre() {
   const [realtimeStatus, setRealtimeStatus] = useState<"connecting" | "live" | "reconnecting">("connecting");
 
   useEffect(() => {
-    if (!supabase) return;
+    if (isPreviewHost || !supabase) {
+      setUserId(null);
+      setAuthLoading(false);
+      return;
+    }
     let alive = true;
-    void supabase.auth.getUser().then(({ data }) => {
-      if (alive) { setUserId(data.user?.id ?? null); setAuthLoading(false); }
+    void supabase.auth.getUser().then(({ data, error }) => {
+      if (!alive) return;
+      setUserId(error ? null : data.user?.id ?? null);
+      setAuthLoading(false);
+    }).catch(() => {
+      if (alive) { setUserId(null); setAuthLoading(false); setError("The administrator session could not be checked. Refresh and try again."); }
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (alive) setUserId(session?.user.id ?? null);
@@ -88,49 +97,59 @@ export default function SmartShopQRControlCentre() {
   }, []);
 
   const load = useCallback(async () => {
-    if (!supabase || !userId) return;
+    if (isPreviewHost || !supabase || !userId) return;
     setLoading(true); setError(""); setNotice("");
-    const role = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
-    if (role.error || !role.data) {
-      setAuthorized(false); setLoading(false);
-      setError("Owner access is required. This account is not authorised for Smart Shop QR administration.");
-      return;
+    try {
+      const role = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "owner").maybeSingle();
+      if (role.error) {
+        setAuthorized(false);
+        setError("Owner access could not be verified. " + role.error.message);
+        return;
+      }
+      if (!role.data) {
+        setAuthorized(false);
+        setError("Owner access is required. This account is not authorised for Smart Shop QR administration.");
+        return;
+      }
+      setAuthorized(true);
+      const results = await Promise.all([
+        supabase.from("shop_profiles").select("id,shop_name,slug,owner_id,owner_name,phone,email,category,logo_path,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("shop_payment_orders").select("id,shop_id,owner_id,purchase_type,plan_code,amount_paise,currency,provider_order_id,provider_payment_id,status,created_at,paid_at").order("created_at", { ascending: false }).limit(500),
+        supabase.from("shop_subscriptions").select("id,shop_id,plan_code,amount_paise,status,starts_at,ends_at,created_at").order("created_at", { ascending: false }).limit(500),
+        supabase.from("shop_service_requests").select("*").order("created_at", { ascending: false }).limit(500),
+        supabase.from("shop_audit_logs").select("id,shop_id,actor_id,action,details,created_at").order("created_at", { ascending: false }).limit(100),
+        supabase.from("shop_plans").select("code,name,price_paise,duration_days,is_active,features").order("price_paise"),
+        supabase.from("shop_scan_events").select("scanned_at,source").gte("scanned_at", new Date(Date.now() - 30 * 86400000).toISOString()).limit(10000),
+      ]);
+      const labels = ["shops", "payments", "subscriptions", "servicing requests", "audit log", "plans", "scan analytics"];
+      const failed = results.map((r, i) => r.error ? labels[i] + ": " + r.error.message : "").filter(Boolean);
+      if (results[0].data) setShops(results[0].data as Shop[]);
+      if (results[1].data) setPayments(results[1].data as Payment[]);
+      if (results[2].data) setSubscriptions(results[2].data as Subscription[]);
+      if (results[3].data) setTickets(results[3].data as Ticket[]);
+      if (results[4].data) setAudit(results[4].data as Audit[]);
+      if (results[5].data) {
+        const loadedPlans = results[5].data as Plan[];
+        setPlans(loadedPlans);
+        setPriceDrafts(Object.fromEntries(loadedPlans.map(plan => [plan.code, (plan.price_paise / 100).toFixed(2)])));
+      }
+      if (results[6].data) setScans(results[6].data as { scanned_at: string; source: string }[]);
+      if (failed.length) setError("Some modules could not load. " + failed.join(" · "));
+    } catch (error) {
+      setError(error instanceof Error ? "Admin data could not be refreshed. " + error.message : "Admin data could not be refreshed. Check your connection and retry.");
+    } finally {
+      setLoading(false);
     }
-    setAuthorized(true);
-    const results = await Promise.all([
-      supabase.from("shop_profiles").select("id,shop_name,slug,owner_id,owner_name,phone,email,category,logo_path,plan_code,plan_expires_at,service_addon_expires_at,status,is_published,created_at").order("created_at", { ascending: false }).limit(1000),
-      supabase.from("shop_payment_orders").select("id,shop_id,owner_id,purchase_type,plan_code,amount_paise,currency,provider_order_id,provider_payment_id,status,created_at,paid_at").order("created_at", { ascending: false }).limit(500),
-      supabase.from("shop_subscriptions").select("id,shop_id,plan_code,amount_paise,status,starts_at,ends_at,created_at").order("created_at", { ascending: false }).limit(500),
-      supabase.from("shop_service_requests").select("*").order("created_at", { ascending: false }).limit(500),
-      supabase.from("shop_audit_logs").select("id,shop_id,actor_id,action,details,created_at").order("created_at", { ascending: false }).limit(100),
-      supabase.from("shop_plans").select("code,name,price_paise,duration_days,is_active,features").order("price_paise"),
-      supabase.from("shop_scan_events").select("scanned_at,source").gte("scanned_at", new Date(Date.now() - 30 * 86400000).toISOString()).limit(10000),
-    ]);
-    const labels = ["shops", "payments", "subscriptions", "servicing requests", "audit log", "plans", "scan analytics"];
-    const failed = results.map((r, i) => r.error ? labels[i] + ": " + r.error.message : "").filter(Boolean);
-    if (results[0].data) setShops(results[0].data as Shop[]);
-    if (results[1].data) setPayments(results[1].data as Payment[]);
-    if (results[2].data) setSubscriptions(results[2].data as Subscription[]);
-    if (results[3].data) setTickets(results[3].data as Ticket[]);
-    if (results[4].data) setAudit(results[4].data as Audit[]);
-    if (results[5].data) {
-      const loadedPlans = results[5].data as Plan[];
-      setPlans(loadedPlans);
-      setPriceDrafts(Object.fromEntries(loadedPlans.map(plan => [plan.code, (plan.price_paise / 100).toFixed(2)])));
-    }
-    if (results[6].data) setScans(results[6].data as { scanned_at: string; source: string }[]);
-    if (failed.length) setError("Some modules could not load. " + failed.join(" · "));
-    setLoading(false);
   }, [userId]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (isPreviewHost || !userId) return;
     void Promise.resolve().then(() => load());
   }, [userId, load]);
 
   // Owner-only live refresh for shop profile changes.
   useEffect(() => {
-    if (!supabase || !userId || !authorized) return;
+    if (isPreviewHost || !supabase || !userId || !authorized) return;
     const client = supabase;
     let refreshTimer: number | undefined;
     let disposed = false;
@@ -290,6 +309,7 @@ export default function SmartShopQRControlCentre() {
   });
   const maxScan = Math.max(1, ...chart.map(d => d.count));
 
+  if (isPreviewHost) return <div className="sscc-loading"><ShieldCheck/><div><b>Preview environment</b><p>Admin sign-in and production data access are disabled on preview deployments.</p></div></div>;
   if (authLoading) return <div className="sscc-loading"><LoaderCircle className="sscc-spin"/> Checking secure administrator session…</div>;
   if (!supabase) return <div className="sscc-loading"><AlertCircle/> Secure account service is not configured.</div>;
   if (!userId) return <div className="sscc-login"><ShieldCheck size={34}/><h1>Smart Shop QR Admin</h1><p>Sign in using the BABA'S CYBER CAFE owner account.</p><Link to="/admin/login" className="sscc-primary">Open owner sign-in</Link><Link to="/" className="sscc-back">Back to main portal</Link></div>;
