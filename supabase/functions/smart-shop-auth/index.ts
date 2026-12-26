@@ -112,7 +112,7 @@ Deno.serve(async (request) => {
 
       const shopName = typeof input.shop_name === 'string' ? input.shop_name.trim() : ''
       const ownerName = typeof input.owner_name === 'string' ? input.owner_name.trim() : ''
-      const phone = typeof input.phone === 'string' ? input.phone.replace(/[\\s()-]/g, '') : ''
+      const phone = typeof input.phone === 'string' ? input.phone.replace(/[\s()-]/g, '') : ''
       const category = typeof input.category === 'string' && ['Grocery','Medical','Clothing','Electronics','Restaurant','Handloom','Salon','Other'].includes(input.category) ? input.category : 'Other'
       const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
       const address = typeof input.address === 'string' ? input.address.trim() : ''
@@ -127,8 +127,8 @@ Deno.serve(async (request) => {
         try { const url = new URL(value); return url.protocol === 'https:' || url.protocol === 'http:' } catch { return false }
       }
       if (shopName.length < 2 || shopName.length > 100 || ownerName.length < 2 || ownerName.length > 100 ||
-          !/^\\+?[0-9]{10,15}$/.test(phone) || address.length > 300 || description.length > 600 ||
-          (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) ||
+          !/^\+?[0-9]{10,15}$/.test(phone) || address.length > 300 || description.length > 600 ||
+          (email && !/^[^\\s@]+@[^\\s@]+\.[^\s@]+$/.test(email)) ||
           (whatsapp && !/^[0-9]{10,15}$/.test(whatsapp)) ||
           (upi && !/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/.test(upi)) ||
           !validUrl(facebook) || !validUrl(instagram) ||
