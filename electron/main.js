@@ -4,7 +4,7 @@ const path = require('node:path');
 let win;
 let tray;
 const APP_URL = 'https://babacybercafe.in/partner';
-const TRUSTED_ORIGIN = 'https://babacybercafe.in';
+const TRUSTED_ORIGIN = 'https://babacybercafe.in';\nconst STORAGE_ORIGIN = 'https://dyzyfugxzsdvboxerbxv.supabase.co';
 
 function createWindow() {
   win = new BrowserWindow({
@@ -32,7 +32,7 @@ app.whenReady().then(() => {
   ipcMain.handle('print:silent', async (_event, url) => {
     if (typeof url !== 'string') throw new Error('Invalid print URL.');
     const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || parsed.origin !== TRUSTED_ORIGIN) throw new Error('Only signed print URLs from BABA’S CYBER CAFE are allowed.');
+    if (parsed.protocol !== 'https:' || !((parsed.origin === TRUSTED_ORIGIN) || (parsed.origin === STORAGE_ORIGIN && parsed.pathname.startsWith('/storage/v1/object/sign/print-files/')))) throw new Error('Only signed print-file URLs from the configured BABA’S CYBER CAFE services are allowed.');
     const printWindow = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
     try {
       await printWindow.loadURL(url);
