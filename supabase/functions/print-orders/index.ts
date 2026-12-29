@@ -1,5 +1,4 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
-import { PDFDocument } from 'https://esm.sh/pdf-lib@1.17.1'
 
 function serviceClient() {
   const url = Deno.env.get('SUPABASE_URL'), key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -45,28 +44,6 @@ async function checkRateLimit(admin: ReturnType<typeof serviceClient>, request: 
   return data === true
 }
 
-function price(d: Record<string, unknown>) {
-  const kind = d.kind
-  const copies = Number(d.copies)
-  if (!Number.isInteger(copies) || copies < 1 || copies > 100) throw new Error('Copies must be between 1 and 100.')
-  if (kind === 'document' || kind === 'resume') {
-    const pages = Number(d.selectedPageCount)
-    const pageCount = Number(d.pageCount)
-    if (!Number.isInteger(pages) || pages < 1 || pages > 1000 || !Number.isInteger(pageCount) || pageCount < pages || pageCount > 1000) throw new Error('Enter a valid PDF page count and selected page count.')
-    const colour = d.colour === 'colour'
-    const duplex = d.sides === 'manual-duplex'
-    const rate = duplex ? (colour ? 15 : 9) : (colour ? 9 : 5)
-    return Math.round(Math.ceil(pages / (duplex ? 2 : 1)) * rate * copies)
-  }
-  if (kind === 'id') return 10 * copies
-  if (kind === 'photo') {
-    const count = Number(d.photoCount), width = Number(d.photoWidth), height = Number(d.photoHeight)
-    const base = count === 6 ? 30 : count === 8 ? 40 : count === 12 ? 60 : 0
-    if (!base || !Number.isFinite(width) || !Number.isFinite(height) || width < 15 || width > 80 || height < 15 || height > 100) throw new Error('Select a valid photo quantity and size.')
-    return Math.ceil((base * width * height / (35 * 45)) / 5) * 5
-  }
-  throw new Error('Select a supported print service.')
-}
 Deno.serve(async (request) => {
   const early = preflight(request)
   if (early) return early
