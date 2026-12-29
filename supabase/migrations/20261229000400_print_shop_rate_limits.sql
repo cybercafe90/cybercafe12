@@ -4,6 +4,7 @@ create table if not exists public.print_shop_rate_limits (
   request_count integer not null check (request_count >= 0),
   updated_at timestamptz not null default now()
 );
+create index if not exists print_shop_rate_limits_updated_idx on public.print_shop_rate_limits(updated_at);
 alter table public.print_shop_rate_limits enable row level security;
 revoke all on public.print_shop_rate_limits from anon,authenticated,public;
 create or replace function public.consume_print_shop_rate_limit(
@@ -15,6 +16,7 @@ begin
   if p_scope_hash !~ '^[0-9a-f]{64}$' or p_window_seconds<1 or p_window_seconds>86400 or p_limit<1 or p_limit>1000 then
     raise exception 'Invalid rate limit parameters';
   end if;
+  delete from public.print_shop_rate_limits where updated_at < now()-interval '7 days';
   insert into public.print_shop_rate_limits(scope_hash,window_started_at,request_count,updated_at)
   values(p_scope_hash,now(),1,now())
   on conflict(scope_hash) do update set
