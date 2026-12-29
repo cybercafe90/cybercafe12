@@ -25,7 +25,7 @@ Deno.serve(async req => {
   const raw=await req.text(); if(raw.length>12000) return reply(req,{error:'Request too large.'},413)
   const b=JSON.parse(raw); const db=adminClient()
   if(b.action==='admin_create' || b.action==='admin_purge') {
-   const bearer=req.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]
+   const bearer=req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
    if(!bearer) return reply(req,{error:'Administrator sign-in required.'},401)
    const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!
    const authClient=createClient(url,anon,{global:{headers:{Authorization:'Bearer '+bearer}},auth:{autoRefreshToken:false,persistSession:false}})
@@ -35,7 +35,7 @@ Deno.serve(async req => {
    if(!role) return reply(req,{error:'Super Admin access required.'},403)
    if(b.action==='admin_create') {
     const email=String(b.email??'').trim().toLowerCase(),name=String(b.name??'').trim(),slug=String(b.slug??'').trim().toLowerCase(),phone=String(b.phone??'').trim()
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||name.length<2||!validSlug(slug)||!/^\\+?[0-9]{10,15}$/.test(phone)) return reply(req,{error:'Enter a valid owner email, shop name, slug and phone.'},400)
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||name.length<2||!validSlug(slug)||!/^\\+?[0-9]{10,15}$/.test(phone)) return reply(req,{error:'Enter a valid owner email, shop name, slug and phone.'},400)
     const tier=String(b.planTier??'199');if(!['199','499','999','1999'].includes(tier))return reply(req,{error:'Invalid plan.'},400)
     let ownerId=String(b.ownerId??'')
     if(!ownerId) {
