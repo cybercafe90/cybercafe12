@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, Check, Copy, Printer, ShieldCheck } from "lucide-react";
+import "./PrintQrPage.css";
 
 export default function PrintQrPage() {
   const [copied, setCopied] = useState(false);
