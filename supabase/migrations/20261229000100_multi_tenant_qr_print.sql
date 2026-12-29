@@ -107,18 +107,29 @@ grant execute on function public.next_print_shop_token(uuid,date) to service_rol
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('print-files','print-files',false,26214400,array['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
 on conflict(id) do update set public=false,file_size_limit=26214400,allowed_mime_types=excluded.allowed_mime_types;
-grant usage on schema private to anon,authenticated,service_role;
-create or replace function private.print_shop_accepts_upload(p_shop_id uuid)
-returns boolean language sql stable security definer set search_path=public,pg_temp as $
-  select exists(select 1 from public.print_shops s where s.id=p_shop_id and s.is_active
-    and s.subscription_status in ('active','trial')
-    and (s.subscription_ends_at is null or s.subscription_ends_at>now()))
-$;
-revoke all on function private.print_shop_accepts_upload(uuid) from public;
-grant execute on function private.print_shop_accepts_upload(uuid) to anon,authenticated,service_role;
+create or replace function public.can_accept_print_shop_upload(p_shop_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path=public,pg_temp
+as $$
+  select exists(
+    select 1 from public.print_shops s
+    where s.id=p_shop_id
+      and s.is_active
+      and s.subscription_status in ('active','trial')
+      and (s.subscription_ends_at is null or s.subscription_ends_at>now())
+  );
+$$;
+revoke all on function public.can_accept_print_shop_upload(uuid) from public,authenticated;
+grant execute on function public.can_accept_print_shop_upload(uuid) to anon,authenticated;
 drop policy if exists print_files_customer_upload_active_shop on storage.objects;
 create policy print_files_customer_upload_active_shop on storage.objects for insert to anon,authenticated
-with check(bucket_id='print-files' and private.print_shop_accepts_upload(nullif(split_part(name,'/',1),'')::uuid));
+with check(bucket_id='print-files' and public.can_accept_print_shop_upload(
+  case when split_part(name,'/',1) ~* '^[0-9a-f-]{36}$'
+    then split_part(name,'/',1)::uuid else null end
+));
 create or replace function public.can_access_print_shop_file(p_object_name text)
 returns boolean
 language sql
