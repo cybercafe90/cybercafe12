@@ -17,11 +17,11 @@ Deno.serve(async req=>{
     db.from('print_shops').select('id',{count:'exact',head:true}).eq('is_active',true).in('subscription_status',['active','trial']),
     db.from('print_shops').select('id',{count:'exact',head:true}).or('subscription_status.eq.expired,subscription_ends_at.lt.'+new Date().toISOString()),
     db.from('print_shop_jobs').select('id',{count:'exact',head:true}).eq('token_day',today).in('status',['printed','deleted']),
-    db.from('print_shop_subscriptions').select('amount_inr').eq('status','paid'),
+    db.rpc('print_shop_subscription_revenue'),
     db.from('print_shops').select('*').order('created_at',{ascending:false}).limit(500)
    ])
    if(active.error||expired.error||prints.error||revenue.error||shops.error)throw new Error('Could not load print shop metrics.')
-   const totalRevenue=(revenue.data??[]).reduce((n,x)=>n+Number(x.amount_inr),0)
+   const totalRevenue=Number(revenue.data??0)
    return response(req,{metrics:{activeShops:active.count??0,expiredShops:expired.count??0,printsToday:prints.count??0,subscriptionRevenue:totalRevenue},shops:shops.data??[]})
   }
   if(body.action==='create_shop'){
