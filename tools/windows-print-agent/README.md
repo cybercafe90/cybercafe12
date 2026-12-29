@@ -53,6 +53,6 @@ Manual-duplex jobs are deliberately excluded from automatic claiming and remain 
 
 ## Recovery
 
-If Windows or the agent stops after a job is claimed, the job can remain in printing. Do not automatically requeue it until staff checks whether the printer already received the pages; otherwise duplicate printing can occur. The owner should inspect the Windows print queue and paper output before retrying.
+If Windows or the agent stops after a job is claimed, the job can remain in printing. Do not automatically requeue it until staff checks whether the printer already received the pages; otherwise duplicate printing can occur. Stop the agent, inspect the Windows print queue and physical output, then use the owner dashboard's **Verify output & requeue job** action only after confirming that no usable copies were printed. The same guarded action is available for failed jobs after checking the output.
 
 The log is stored at %LOCALAPPDATA%\BabaCyberCafe\PrintAgent\agent.log.
