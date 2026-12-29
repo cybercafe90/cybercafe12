@@ -28,7 +28,6 @@ Deno.serve(async req=>{
    if(updateError)throw updateError
    if(!changed)return response(req,{error:'The print job was updated by another operator.'},409)
   }
-  if(job.file_deleted_at)return response(req,{status:target,deleted:true,cleanupPending:false})
   const {error:deleteError}=await db.storage.from('print-files').remove([job.file_path])
   if(deleteError)return response(req,{status:target,deleted:false,cleanupPending:true,message:'Status saved; storage cleanup will be retried by the administrator.'},200)
   const {error:markError}=await db.from('print_shop_jobs').update({file_deleted_at:new Date().toISOString()}).eq('id',job.id)
