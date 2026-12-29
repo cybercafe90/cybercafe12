@@ -20,7 +20,7 @@ Deno.serve(async req=>{
   const {data:shop}=await db.from('print_shops').select('id,owner_id,name').eq('id',shopId).eq('owner_id',user.id).maybeSingle()
   if(!shop)return response(req,{error:'Shop ownership not verified.'},404)
   if(body.action==='create_order'){
-   if(!(tier in prices))return response(req,{error:'Choose a valid subscription plan.'},400)
+   if(!Object.prototype.hasOwnProperty.call(prices,tier))return response(req,{error:'Choose a valid subscription plan.'},400)
    const amount=prices[tier],order=await razor('/orders','POST',{amount:amount*100,currency:'INR',receipt:'BPRINT-'+crypto.randomUUID().replaceAll('-','').slice(0,18),notes:{product:'BABA_PRINT_SHOP_SUBSCRIPTION',shop_id:shopId,owner_id:user.id,plan_tier:tier}})
    if(!order.id||Number(order.amount)!==amount*100||order.currency!=='INR')throw new Error('Invalid Razorpay order.')
    const {error}=await db.from('print_shop_subscriptions').insert({shop_id:shopId,plan_tier:tier,amount_inr:amount,razorpay_order_id:order.id,status:'created'})
@@ -30,9 +30,9 @@ Deno.serve(async req=>{
   if(body.action==='verify'){
    const orderId=String(body.razorpay_order_id??''),paymentId=String(body.razorpay_payment_id??''),signature=String(body.razorpay_signature??'')
    if(!orderId||!paymentId||!signature)return response(req,{error:'Missing payment verification fields.'},400)
-   const {data:sub}=await db.from('print_shop_subscriptions').select('id,shop_id,plan_tier,amount_inr,status').eq('razorpay_order_id',orderId).eq('shop_id',shopId).maybeSingle()
+   const {data:sub}=await db.from('print_shop_subscriptions').select('id,shop_id,plan_tier,amount_inr,status,razorpay_payment_id').eq('razorpay_order_id',orderId).eq('shop_id',shopId).maybeSingle()
    if(!sub)return response(req,{error:'Subscription order not found.'},404)
-   if(sub.status==='paid')return response(req,{verified:true,activated:true})
+   if(sub.status==='paid')return response(req,{verified:sub.razorpay_payment_id===paymentId,activated:sub.razorpay_payment_id===paymentId})
    const secret=Deno.env.get('RAZORPAY_KEY_SECRET');if(!secret)throw new Error('Razorpay is not configured.')
    if(!equal(await hmac(secret,orderId+'|'+paymentId),signature))return response(req,{error:'Payment signature is invalid.'},401)
    const payment=await razor('/payments/'+encodeURIComponent(paymentId),'GET')
