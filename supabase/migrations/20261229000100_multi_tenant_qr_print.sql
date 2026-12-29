@@ -135,3 +135,24 @@ do $$ begin
   alter publication supabase_realtime add table public.print_shop_jobs;
 exception when duplicate_object then null;
 end $$;
+
+create or replace function public.activate_print_shop_subscription(
+  p_order_id text,p_payment_id text,p_amount_inr numeric
+) returns boolean
+language plpgsql security definer set search_path=public,pg_temp as $$
+declare v_sub public.print_shop_subscriptions%rowtype; v_start timestamptz; v_end timestamptz;
+begin
+  select * into v_sub from public.print_shop_subscriptions
+  where razorpay_order_id=p_order_id for update;
+  if not found then return false; end if;
+  if v_sub.status='paid' then return v_sub.razorpay_payment_id=p_payment_id; end if;
+  if v_sub.status<>'created' or v_sub.amount_inr<>p_amount_inr or v_sub.plan_tier not in ('199','499','999','1999') then return false; end if;
+  select greatest(coalesce(subscription_ends_at,now()),now()) into v_start
+  from public.print_shops where id=v_sub.shop_id for update;
+  v_end:=v_start+interval '30 days';
+  update public.print_shop_subscriptions set status='paid',razorpay_payment_id=p_payment_id,period_start=v_start,period_end=v_end where id=v_sub.id;
+  update public.print_shops set plan_tier=v_sub.plan_tier,subscription_status='active',subscription_ends_at=v_end,updated_at=now() where id=v_sub.shop_id;
+  return true;
+end $$;
+revoke all on function public.activate_print_shop_subscription(text,text,numeric) from public,anon,authenticated;
+grant execute on function public.activate_print_shop_subscription(text,text,numeric) to service_role;
