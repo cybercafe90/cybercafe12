@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Check, Copy, KeyRound, Laptop, LockKeyhole, RefreshCw, Wifi } from "lucide-react";
 import { supabase } from "../lib/supabase";
+import "./PrintAgentSetup.css";
 
 type Device = { id: string; device_name: string; is_active: boolean; last_seen_at: string | null; last_error: string | null; created_at: string };
 const projectUrl = String(import.meta.env.VITE_SUPABASE_URL ?? "").replace(/\/+$/, "");
