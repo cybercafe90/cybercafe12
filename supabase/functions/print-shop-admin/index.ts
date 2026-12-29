@@ -66,14 +66,34 @@ Deno.serve(async req=>{
   }
   if(body.action==='purge'){
    const cutoff=Date.now()-2*60*60*1000,removed:string[]=[]
+   const {data:jobRows,error:jobsError}=await db.from('print_shop_jobs').select('file_path').limit(10000)
+   if(jobsError)throw new Error('Could not inspect print job references.')
+   const referenced=new Set((jobRows??[]).map(j=>j.file_path))
    const {data:roots,error:rootError}=await db.storage.from('print-files').list('',{limit:1000})
    if(rootError)throw new Error('Could not inspect print storage.')
-   for(const folder of roots??[]){
-    if(!folder.id)continue
-    const {data:files,error}=await db.storage.from('print-files').list(folder.name,{limit:1000})
+   for(const entry of roots??[]){
+    if(entry.id){
+     const path=entry.name
+     if(!referenced.has(path)){
+      const created=Date.parse(entry.created_at??entry.updated_at??'')
+      if(Number.isFinite(created)&&created<cutoff)removed.push(path)
+     }
+     continue
+    }
+    const {data:files,error}=await db.storage.from('print-files').list(entry.name,{limit:1000})
     if(error)continue
-    const stale=(files??[]).filter(f=>f.id&&new Date(f.created_at??f.updated_at??0).getTime()<cutoff).map(f=>folder.name+'/'+f.name)
-    for(let i=0;i<stale.length;i+=100){const batch=stale.slice(i,i+100);const {error:removeError}=await db.storage.from('print-files').remove(batch);if(!removeError)removed.push(...batch)}
+    const stale=(files??[]).filter(f=>{
+      if(!f.id)return false
+      const path=entry.name+'/'+f.name
+      const created=Date.parse(f.created_at??f.updated_at??'')
+      return !referenced.has(path)&&Number.isFinite(created)&&created<cutoff
+    }).map(f=>entry.name+'/'+f.name)
+    removed.push(...stale)
+   }
+   for(let i=0;i<removed.length;i+=100){
+    const batch=removed.slice(i,i+100)
+    const {error:removeError}=await db.storage.from('print-files').remove(batch)
+    if(removeError)throw new Error('Some orphaned files could not be deleted.')
    }
    return response(req,{deletedCount:removed.length})
   }
