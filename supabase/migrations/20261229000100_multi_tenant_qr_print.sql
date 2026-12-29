@@ -65,9 +65,6 @@ alter table public.print_shops enable row level security;
 alter table public.print_shop_subscriptions enable row level security;
 alter table public.print_shop_jobs enable row level security;
 alter table public.print_shop_daily_counters enable row level security;
-drop policy if exists print_shops_public_active on public.print_shops;
-create policy print_shops_public_active on public.print_shops for select to anon,authenticated
-using (is_active and subscription_status in ('active','trial') and (subscription_ends_at is null or subscription_ends_at > now()));
 drop policy if exists print_shops_owner_select on public.print_shops;
 create policy print_shops_owner_select on public.print_shops for select to authenticated using(owner_id=(select auth.uid()));
 drop policy if exists print_shops_owner_update on public.print_shops;
