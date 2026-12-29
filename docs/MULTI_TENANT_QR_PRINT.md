@@ -39,7 +39,7 @@ The production repository is React 19 + TypeScript + Vite + React Router on Clou
 
 The estimated price is a shop-configured estimate. The customer pays the actual amount determined by the shop at collection. Duplex discount is treated as a per-job reduction capped at the pre-discount amount. PDF files are counted in the browser using a version-pinned PDF.js module and worker loaded from jsDelivr; if the CDN or PDF parser fails, the user can enter the count manually. Images and DOCX use the manual page-count field.
 
-Browser printing uses the print dialog unless Chrome is launched with --kiosk-printing. For true silent print, build the Electron app from electron/ on Windows using npm install then npm run dist:win. The Electron wrapper includes a compact tray icon. Test driver defaults and page size with the actual printer; silent printing can send output to the system's default printer.
+Browser printing uses the print dialog unless Chrome is launched with --kiosk-printing. For true silent print, build the Electron app from electron/ on Windows using npm install then npm run dist:win. For Chrome kiosk mode, create a Windows shortcut with target: `"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk-printing --app=https://babacybercafe.in/partner` (adjust the Chrome executable path if installed elsewhere). The Electron wrapper includes a compact tray icon. Test driver defaults and page size with the actual printer; silent printing can send output to the system's default printer.
 
 ## Security review notes
 
