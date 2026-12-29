@@ -10,7 +10,7 @@ const cors = (req: Request) => {
 const reply = (req: Request, body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type':'application/json', 'Cache-Control':'no-store' } })
 const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('')
 const validToken = (s: unknown): s is string => typeof s === 'string' && /^[A-Za-z0-9_-]{32,96}$/.test(s)
-const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)
+const validSlug = (s: unknown): s is string => typeof s === 'string' && s !== 'admin' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)
 const adminClient = () => {
  const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
  if(!url||!key) throw new Error('Print backend is not configured.')
