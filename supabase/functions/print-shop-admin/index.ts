@@ -30,7 +30,7 @@ Deno.serve(async req=>{
    if(name.length<2||name.length>120||!validSlug(slug)||!validEmail(email)||!validPhone(phone)||!tiers.includes(tier)||!['trial','active','expired'].includes(status))return response(req,{error:'Check shop name, slug, owner email, phone, plan and status.'},400)
    const bw=Number(body.bwRate??2),color=Number(body.colorRate??10),discount=Number(body.duplexDiscount??0)
    if(!Number.isFinite(bw)||bw<0||bw>1000||!Number.isFinite(color)||color<0||color>1000||!Number.isFinite(discount)||discount<0||discount>1000)return response(req,{error:'Invalid print rates.'},400)
-   let ownerId:string|null=null
+   let ownerId:string|null=null,ownerInvited=false
    for(let page=1;page<=20&&!ownerId;page++){
     const {data,error}=await db.auth.admin.listUsers({page,perPage:500})
     if(error)throw new Error('Could not verify owner account.')
@@ -41,11 +41,12 @@ Deno.serve(async req=>{
     const {data,error}=await db.auth.admin.inviteUserByEmail(email,{redirectTo:'https://babacybercafe.in/partner'})
     if(error||!data.user)throw new Error('Owner invitation failed. Verify the email or create the account first.')
     ownerId=data.user.id
+    ownerInvited=true
    }
    const ends=status==='trial'||status==='active'?new Date(Date.now()+30*86400000).toISOString():null
    const {data:shop,error}=await db.from('print_shops').insert({name,slug,owner_id:ownerId,phone,bw_rate:bw,color_rate:color,duplex_discount:discount,plan_tier:tier,subscription_status:status,subscription_ends_at:ends}).select('*').single()
    if(error)throw new Error(error.code==='23505'?'Shop slug already exists.':'Shop could not be created.')
-   return response(req,{shop,ownerInvited:true})
+   return response(req,{shop,ownerInvited})
   }
   if(body.action==='update_shop'){
    if(!isUuid(body.shopId))return response(req,{error:'Invalid shop.'},400)
