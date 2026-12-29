@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require('electron');
 const path = require('node:path');
+const mammoth = require('mammoth');
 
 const APP_URL = 'https://babacybercafe.in/partner';
 const APP_ORIGIN = 'https://babacybercafe.in';
@@ -51,8 +52,22 @@ ipcMain.handle('print:silent', async (_event, signedUrl) => {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, plugins: true },
   });
   try {
-    await printWindow.loadURL(signedUrl);
-    await new Promise(resolve => setTimeout(resolve, 1800));
+    if (new URL(signedUrl).pathname.toLowerCase().endsWith('.docx')) {
+      const response = await fetch(signedUrl);
+      if (!response.ok) throw new Error('The DOCX file could not be downloaded.');
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > 25 * 1024 * 1024) throw new Error('The DOCX file exceeds the print size limit.');
+      const converted = await mammoth.convertToHtml({ buffer: bytes });
+      const html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><style>
+        @page{size:A4;margin:16mm}*{box-sizing:border-box}body{font:11pt Arial,sans-serif;color:#111;line-height:1.45;overflow-wrap:anywhere}
+        img{max-width:100%;height:auto}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #777;padding:5px}
+        p{orphans:3;widows:3}h1,h2,h3{break-after:avoid}a{color:#111;text-decoration:none}
+      </style></head><body>${converted.value}</body></html>`;
+      await printWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    } else {
+      await printWindow.loadURL(signedUrl);
+    }
+    await new Promise(resolve => setTimeout(resolve, 1600));
     return await new Promise((resolve, reject) => {
       printWindow.webContents.print(
         { silent: true, printBackground: true, margins: { marginType: 'default' } },
