@@ -4,6 +4,7 @@ import { serviceClient } from '../_shared/auth.ts'
 
 Deno.serve(async req=>{
  const early=preflight(req);if(early)return early
+ if(req.method!=='POST')return response(req,{error:'Method not allowed.'},405)
  try{
   const token=req.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
   if(!token)return response(req,{error:'Shop owner sign-in required.'},401)
