@@ -94,14 +94,16 @@ Deno.serve(async req=>{
    let deletedCount=0
    for(let offset=0;offset<candidates.length;offset+=100){
     const batch=candidates.slice(offset,offset+100)
-    const {data:linked,error:lookupError}=await db.from('print_shop_jobs').select('file_path').in('file_path',batch)
+    const {data:linked,error:lookupError}=await db.from('print_shop_jobs').select('id,file_path,status,file_deleted_at').in('file_path',batch)
     if(lookupError)throw new Error('Could not verify print-file references.')
-    const referenced=new Set((linked??[]).map(row=>row.file_path))
-    const orphaned=batch.filter(path=>!referenced.has(path))
-    if(!orphaned.length)continue
-    const {error:removeError}=await db.storage.from('print-files').remove(orphaned)
+    const byPath=new Map((linked??[]).map(row=>[row.file_path,row]))
+    const cleanable=batch.filter(path=>{const row=byPath.get(path);return !row||(['printed','rejected','deleted'].includes(row.status)&&!row.file_deleted_at)})
+    if(!cleanable.length)continue
+    const {error:removeError}=await db.storage.from('print-files').remove(cleanable)
     if(removeError)throw new Error('Some orphaned files could not be deleted.')
-    deletedCount+=orphaned.length
+    const completedRows=cleanable.map(path=>byPath.get(path)).filter((row):row is NonNullable<typeof row>=>Boolean(row))
+    if(completedRows.length){const {error:markError}=await db.from('print_shop_jobs').update({file_deleted_at:new Date().toISOString()}).in('id',completedRows.map(row=>row.id));if(markError)throw new Error('Files deleted but cleanup status could not be recorded.')}
+    deletedCount+=cleanable.length
    }
    return response(req,{deletedCount})
   }
