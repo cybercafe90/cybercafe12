@@ -66,6 +66,8 @@ const InsurancePortal = lazy(() => import("./pages/InsurancePortal"));
 const InstantTPPreview = lazy(() => import("./pages/InstantTPPreview"));
 const PrintPortal = lazy(() => import("./pages/PrintPortal"));
 const PrintAdminPortal = lazy(() => import("./pages/PrintAdminPortal"));
+const PrintQrPage = lazy(() => import("./pages/PrintQrPage"));
+const PrintAgentSetup = lazy(() => import("./pages/PrintAgentSetup"));
 const InstantApiAdminPortal = lazy(() => import("./pages/InstantApiAdminPortal"));
 const InstantApiCustomerPortal = lazy(() => import("./pages/InstantApiCustomerPortal"));
 const CustomerChatAssistant = lazy(() => import("./components/CustomerChatAssistant"));
@@ -4004,12 +4006,12 @@ function FloatingWhatsApp() {
 
 function RoutedApp() {
   const location = useLocation();
-  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin"].some(
+  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin", "/print/agent"].some(
     (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`),
   );
   useEffect(() => {
     const path = location.pathname;
-    const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin"].some(
+    const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin", "/print/agent"].some(
       (prefix) => path === prefix || path.startsWith(`${prefix}/`),
     );
     const categorySlug = path.startsWith("/services/")
@@ -4132,6 +4134,8 @@ function RoutedApp() {
         <Route path="/instant-tp-preview" element={<InstantTPPreview />} />
         <Route path="/instant-tp-admin" element={<InstantTPPreview adminOnly />} />
         <Route path="/print" element={<PrintPortal />} />
+        <Route path="/print/qr" element={<PrintQrPage />} />
+        <Route path="/print/agent" element={<PrintAgentSetup />} />
         <Route path="/print/admin" element={<PrintAdminPortal />} />
         <Route path="/insurance/admin" element={<InsurancePortal admin />} />
         <Route path="/apply" element={<ApplicationPage />} />
