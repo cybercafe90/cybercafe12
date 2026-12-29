@@ -2,7 +2,7 @@ import { preflight, response, isUuid } from '../_shared/http.ts'
 import { serviceClient, verifyOwner } from '../_shared/auth.ts'
 
 const tiers = ['199','499','999','1999']
-const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) && s.length>=3 && s.length<=70
+const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) && s.length>=3 && s.length<=70 && s!=='admin'
 const validPhone = (s: unknown) => typeof s==='string' && /^\+?[0-9]{10,15}$/.test(s)
 const validEmail = (s: unknown) => typeof s==='string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)
 Deno.serve(async req=>{
