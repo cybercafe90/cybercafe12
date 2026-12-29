@@ -4006,12 +4006,12 @@ function FloatingWhatsApp() {
 
 function RoutedApp() {
   const location = useLocation();
-  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin"].some(
+  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin", "/print/agent"].some(
     (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`),
   );
   useEffect(() => {
     const path = location.pathname;
-    const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin"].some(
+    const privateRoute = ["/admin", "/dashboard", "/customer", "/apply", "/track", "/pay", "/payment-portal", "/grievance/admin", "/print/agent"].some(
       (prefix) => path === prefix || path.startsWith(`${prefix}/`),
     );
     const categorySlug = path.startsWith("/services/")
