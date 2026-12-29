@@ -117,3 +117,6 @@ verify_jwt = true
 
 [functions.smart-shop-auth]
 verify_jwt = false
+
+[functions.print-agent]
+verify_jwt = false
