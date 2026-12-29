@@ -5,6 +5,7 @@ function serviceClient() {
   if (!url || !key) throw new Error('Backend is not configured.')
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
 }
+const validJob = (value: unknown) => typeof value === 'string' && /^PRN-[A-F0-9]{10}$/i.test(value.trim())
 function normalizeMobile(value: unknown) {
   if (typeof value !== 'string') return null
   const raw = value.trim(); let digits = raw.replace(/\D/g, '')
