@@ -119,18 +119,27 @@ grant execute on function private.print_shop_accepts_upload(uuid) to anon,authen
 drop policy if exists print_files_customer_upload_active_shop on storage.objects;
 create policy print_files_customer_upload_active_shop on storage.objects for insert to anon,authenticated
 with check(bucket_id='print-files' and private.print_shop_accepts_upload(nullif(split_part(name,'/',1),'')::uuid));
+create or replace function public.can_access_print_shop_file(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path=public,pg_temp
+as $
+  select exists(
+    select 1 from public.print_shops s
+    where s.id::text=split_part(p_object_name,'/',1)
+      and s.owner_id=(select auth.uid())
+  );
+$;
+revoke all on function public.can_access_print_shop_file(text) from public,anon;
+grant execute on function public.can_access_print_shop_file(text) to authenticated;
 drop policy if exists print_files_owner_read on storage.objects;
 create policy print_files_owner_read on storage.objects for select to authenticated
-using(bucket_id='print-files' and exists(
-  select 1 from public.print_shops s
-  where s.id::text=split_part(name,'/',1) and s.owner_id=(select auth.uid())
-));
+using(bucket_id='print-files' and public.can_access_print_shop_file(name));
 drop policy if exists print_files_owner_delete on storage.objects;
 create policy print_files_owner_delete on storage.objects for delete to authenticated
-using(bucket_id='print-files' and exists(
-  select 1 from public.print_shops s
-  where s.id::text=split_part(name,'/',1) and s.owner_id=(select auth.uid())
-));
+using(bucket_id='print-files' and public.can_access_print_shop_file(name));
 drop policy if exists print_files_admin_all on storage.objects;
 create policy print_files_admin_all on storage.objects for all to authenticated
 using(bucket_id='print-files' and exists(select 1 from public.user_roles r where r.user_id=(select auth.uid()) and r.role='owner'))
