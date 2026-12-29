@@ -1,0 +1,33 @@
+{
+  "name": "babaprint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BABA'S CYBER CAFE silent print desk",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "41.0.0",
+    "electron-builder": "26.0.12"
+  },
+  "build": {
+    "appId": "in.babacybercafe.babaprint",
+    "productName": "BabaPrint",
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "BabaPrint.exe"
+    }
+  },
+  "dependencies": {
+    "mammoth": "^1.9.0"
+  }
+}
