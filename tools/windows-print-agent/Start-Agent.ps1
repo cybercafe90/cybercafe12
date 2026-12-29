@@ -37,6 +37,8 @@ function Invoke-Agent([hashtable]$Payload) {
 Write-AgentLog "Agent started. Printer: $($config.PrinterName). Poll interval: $PollSeconds seconds."
 while ($true) {
     $pdfPath = $null
+    $job = $null
+    $spoolerAccepted = $false
     try {
         $response = Invoke-Agent @{ action = "claim" }
         if (-not $response.job) {
@@ -70,11 +72,15 @@ while ($true) {
             try { Invoke-Agent @{ action = "fail"; jobId = $job.id; message = $message } | Out-Null } catch {}
             Write-AgentLog "FAILED $($job.jobNumber): $message"
         } else {
+            $spoolerAccepted = $true
             Invoke-Agent @{ action = "complete"; jobId = $job.id } | Out-Null
             Write-AgentLog "SUBMITTED $($job.jobNumber) to the Windows spooler. Staff must verify paper output and collection."
         }
     } catch {
         $message = $_.Exception.Message
+        if ($job -and $job.id -and -not $spoolerAccepted) {
+            try { Invoke-Agent @{ action = "fail"; jobId = $job.id; message = $message } | Out-Null } catch {}
+        }
         Write-AgentLog "ERROR: $message"
         Start-Sleep -Seconds 5
     } finally {
