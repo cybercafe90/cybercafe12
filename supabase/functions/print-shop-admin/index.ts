@@ -66,37 +66,44 @@ Deno.serve(async req=>{
    return response(req,{history:data??[]})
   }
   if(body.action==='purge'){
-   const cutoff=Date.now()-2*60*60*1000,removed:string[]=[]
-   const {data:jobRows,error:jobsError}=await db.from('print_shop_jobs').select('file_path').limit(10000)
-   if(jobsError)throw new Error('Could not inspect print job references.')
-   const referenced=new Set((jobRows??[]).map(j=>j.file_path))
-   const {data:roots,error:rootError}=await db.storage.from('print-files').list('',{limit:1000})
-   if(rootError)throw new Error('Could not inspect print storage.')
-   for(const entry of roots??[]){
-    if(entry.id){
-     const path=entry.name
-     if(!referenced.has(path)){
+   const cutoff=Date.now()-2*60*60*1000,candidates:string[]=[]
+   for(let rootOffset=0;;rootOffset+=1000){
+    const {data:roots,error:rootError}=await db.storage.from('print-files').list('',{limit:1000,offset:rootOffset})
+    if(rootError)throw new Error('Could not inspect print storage.')
+    if(!roots?.length)break
+    for(const entry of roots){
+     if(entry.id){
       const created=Date.parse(entry.created_at??entry.updated_at??'')
-      if(Number.isFinite(created)&&created<cutoff)removed.push(path)
+      if(Number.isFinite(created)&&created<cutoff)candidates.push(entry.name)
+      continue
      }
-     continue
+     for(let offset=0;;offset+=1000){
+      const {data:files,error}=await db.storage.from('print-files').list(entry.name,{limit:1000,offset})
+      if(error)throw new Error('Could not inspect a shop print folder.')
+      if(!files?.length)break
+      for(const file of files){
+       if(!file.id)continue
+       const created=Date.parse(file.created_at??file.updated_at??'')
+       if(Number.isFinite(created)&&created<cutoff)candidates.push(entry.name+'/'+file.name)
+      }
+      if(files.length<1000)break
+     }
     }
-    const {data:files,error}=await db.storage.from('print-files').list(entry.name,{limit:1000})
-    if(error)continue
-    const stale=(files??[]).filter(f=>{
-      if(!f.id)return false
-      const path=entry.name+'/'+f.name
-      const created=Date.parse(f.created_at??f.updated_at??'')
-      return !referenced.has(path)&&Number.isFinite(created)&&created<cutoff
-    }).map(f=>entry.name+'/'+f.name)
-    removed.push(...stale)
+    if(roots.length<1000)break
    }
-   for(let i=0;i<removed.length;i+=100){
-    const batch=removed.slice(i,i+100)
-    const {error:removeError}=await db.storage.from('print-files').remove(batch)
+   let deletedCount=0
+   for(let offset=0;offset<candidates.length;offset+=100){
+    const batch=candidates.slice(offset,offset+100)
+    const {data:linked,error:lookupError}=await db.from('print_shop_jobs').select('file_path').in('file_path',batch)
+    if(lookupError)throw new Error('Could not verify print-file references.')
+    const referenced=new Set((linked??[]).map(row=>row.file_path))
+    const orphaned=batch.filter(path=>!referenced.has(path))
+    if(!orphaned.length)continue
+    const {error:removeError}=await db.storage.from('print-files').remove(orphaned)
     if(removeError)throw new Error('Some orphaned files could not be deleted.')
+    deletedCount+=orphaned.length
    }
-   return response(req,{deletedCount:removed.length})
+   return response(req,{deletedCount})
   }
   return response(req,{error:'Unsupported admin action.'},400)
  }catch(e){const msg=e instanceof Error?e.message:'Request failed.';const status=/owner|sign in|unauthorized/i.test(msg)?403:503;return response(req,{error:msg},status)}
