@@ -6,6 +6,7 @@ const APP_ORIGIN = 'https://babacybercafe.in';
 const STORAGE_HOST = 'dyzyfugxzsdvboxerbxv.supabase.co';
 let win;
 let tray;
+const TRAY_ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAoklEQVR4nGPk4BX7zzCAgGkgLR8UDmDBJXFwrj/VLbNP3oghhjUEaGE5LnMHPApGHTDqgAF3ACNyUfzj1CW6WcxhpsfAwDAIQmDUAaMOwFkbwsA7OX6KLRF69BGnHN4QoIblhMwZ/FEAA1IS8iQb/uzFQ4JqBjwEBtwBREcBMcFJDmDE1y+gpqW40tCAR8GoAwa3A8gpfEg1B28uoAcY8CgAADrvHM7nLdDfAAAAAElFTkSuQmCC';
 let quitting = false;
 
 function isTrustedApp(value) {
@@ -64,7 +65,7 @@ ipcMain.handle('print:silent', async (_event, signedUrl) => {
 });
 app.whenReady().then(() => {
   createWindow();
-  tray = new Tray(nativeImage.createEmpty());
+  tray = new Tray(nativeImage.createFromDataURL(TRAY_ICON));
   tray.setToolTip("BABA'S CYBER CAFE · BabaPrint");
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Print Desk', click: () => { win?.show(); win?.focus(); } },
