@@ -4,7 +4,7 @@ const cors = (req: Request) => {
   const origin = req.headers.get('origin') ?? ''
   const allowed = ['https://babacybercafe.in','https://www.babacybercafe.in']
   let ok = allowed.includes(origin)
-  try { const u = new URL(origin); ok ||= u.protocol === 'https:' && u.hostname.endsWith('.babacybercafe.pages.dev') } catch {}
+  try { const u = new URL(origin); ok ||= u.protocol === 'https:' && u.hostname.endsWith('.babacybercafe.pages.dev') } catch { /* Invalid origin remains disallowed. */ }
   return { 'Access-Control-Allow-Origin': ok ? origin : 'https://babacybercafe.in', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin' }
 }
 const reply = (req: Request, body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type':'application/json', 'Cache-Control':'no-store' } })
