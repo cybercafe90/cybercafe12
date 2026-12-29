@@ -17,9 +17,11 @@ The production repository is React 19 + TypeScript + Vite + React Router on Clou
 - /print/:shopSlug — public customer upload, price estimate, token and status.
 - /partner — owner email magic-link login, live queue, rate setup, QR standee link and subscription checkout.
 - /admin/print-shops — owner-role administration, shop onboarding/invitation, activation/pause/extension and two-hour storage purge.
-- supabase/functions/print-shop-orders — shop lookup, signed upload URLs, job creation, status tracking, admin onboarding and purge.
+- supabase/functions/print-shop-orders — public shop lookup, signed upload URLs, job creation, status tracking and rate limiting.
+- supabase/functions/print-shop-admin — owner-role onboarding/invitations, metrics, activation/pause/extension, billing history and orphan purge.
+- Existing supabase/functions/razorpay-webhook — validates and activates print-shop subscriptions through the existing signed webhook pipeline while retaining other payment handlers.
 - supabase/functions/print-shop-subscriptions — authenticated shop-owner Razorpay order and payment verification.
-- supabase/migrations/20261229000100_multi_tenant_qr_print.sql — isolated tables, RLS, private bucket, counters, realtime and activation RPC.
+- supabase/migrations/20261229000100–20261229000400 — isolated tables, RLS, private bucket, counters, realtime, owner-field guard and API rate limits.
 - electron/ — optional BabaPrint wrapper.
 
 ## Deployment sequence (do not deploy without release approval)
@@ -28,16 +30,16 @@ The production repository is React 19 + TypeScript + Vite + React Router on Clou
 2. Apply the SQL migration to a non-production Supabase branch. Do not apply it directly to the production project as part of code review.
 3. Deploy print-shop-orders and print-shop-subscriptions Edge Functions to that test project with JWT gateway verification enabled. Both functions also validate the user token themselves for privileged operations.
 4. Confirm Supabase secrets already exist: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET. Never add secrets to Vite variables.
-5. Configure the existing Razorpay webhook as before for Smart Shop QR and other non-print subscriptions. The new print subscription verify endpoint validates Razorpay's order/payment signature and fetches the captured payment server-side; no browser callback alone activates a subscription.
+5. Keep the existing Razorpay webhook URL and secret. The webhook now also recognizes print_shop_subscriptions and calls the atomic activation RPC; the owner verification endpoint independently checks the checkout signature and fetches the captured payment server-side. No browser callback alone activates a subscription.
 6. Set Cloudflare Pages build command to npm run build, output directory dist. No Next.js adapter is required.
 7. Test anon customer upload, cross-shop isolation, owner realtime access, rejected job cleanup, expired shop blocking, Razorpay test-mode subscription activation, and admin purge in the test project.
 8. Promote only after explicit approval and a production backup.
 
 ## Counter payment and print behavior
 
-The estimated price is a shop-configured estimate. The customer pays the actual amount determined by the shop at collection. Duplex discount is treated as a per-job reduction capped at the pre-discount amount. PDF page count currently has a manual fallback field; images and DOCX require the operator/customer to enter page count. Add a pinned PDF.js dependency and worker configuration before advertising automatic PDF page detection as complete.
+The estimated price is a shop-configured estimate. The customer pays the actual amount determined by the shop at collection. Duplex discount is treated as a per-job reduction capped at the pre-discount amount. PDF files are counted in the browser using a version-pinned PDF.js module and worker loaded from jsDelivr; if the CDN or PDF parser fails, the user can enter the count manually. Images and DOCX use the manual page-count field.
 
-Browser printing uses the print dialog unless Chrome is launched with --kiosk-printing. For true silent print, build the Electron app from electron/ on Windows using npm install then npm run dist:win. Configure a real tray icon before release. Test driver defaults and page size with the actual printer; silent printing can send output to the system's default printer.
+Browser printing uses the print dialog unless Chrome is launched with --kiosk-printing. For true silent print, build the Electron app from electron/ on Windows using npm install then npm run dist:win. The Electron wrapper includes a compact tray icon. Test driver defaults and page size with the actual printer; silent printing can send output to the system's default printer.
 
 ## Security review notes
 
@@ -45,5 +47,6 @@ Browser printing uses the print dialog unless Chrome is launched with --kiosk-pr
 - Signed upload URLs are short-lived; files remain in a private bucket.
 - Tracking uses a random client-held secret stored only as a SHA-256 hash in the job table.
 - RLS scopes shop queue and storage access to the owning user; Super Admin is checked against user_roles.role='owner'.
-- Admin onboarding invites an owner by email. If that email already has an Auth account, provision the shop against its existing user UUID through a dedicated admin-only workflow rather than attempting to invite a duplicate account.
-- The current frontend is an initial implementation: before production, add a PDF.js page counter, robust Electron tray icon, retryable file-deletion state, automatic cleanup schedule, and full Playwright coverage. Validate all functions with Deno check and Supabase security/performance advisors.
+- Admin onboarding looks up an existing Auth user by email and only sends an invitation if no matching account exists.
+- Shop owners can edit name and rates but a database trigger blocks changes to owner identity, slug, plan, subscription state, expiry and activation flags.
+- The current branch still requires CI validation, manual Windows printer testing (especially DOCX handling), a scheduled invocation of the orphan purge, and full Playwright coverage. Browser printing requires the print dialog unless Chrome is launched with --kiosk-printing; the Electron helper is the silent-print path for supported PDF/image documents. Validate all functions with Deno check and Supabase security/performance advisors.
