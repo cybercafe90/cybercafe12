@@ -16,6 +16,13 @@ const adminClient = () => {
  if(!url||!key) throw new Error('Print backend is not configured.')
  return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
 }
+const rateLimit = async (db: ReturnType<typeof adminClient>, req: Request, scope: string, windowSeconds: number, limit: number) => {
+ const ip=req.headers.get('cf-connecting-ip')??'unknown'
+ const hash=await sha(ip+'|'+scope)
+ const {data,error}=await db.rpc('consume_print_shop_rate_limit',{p_scope_hash:hash,p_window_seconds:windowSeconds,p_limit:limit})
+ if(error)throw new Error('Print rate limiter is unavailable.')
+ return data===true
+}
 Deno.serve(async req => {
  if(req.method==='OPTIONS') return new Response('ok',{headers:cors(req)})
  if(req.method!=='POST') return reply(req,{error:'Method not allowed.'},405)
@@ -72,6 +79,7 @@ Deno.serve(async req => {
    if(!validSlug(b.slug)) return reply(req,{error:'Invalid shop.'},400)
    const {data:shop}=await db.from('print_shops').select('id,is_active,subscription_status,subscription_ends_at').eq('slug',b.slug).maybeSingle()
    if(!shop||!shop.is_active||!['active','trial'].includes(shop.subscription_status)||(shop.subscription_ends_at&&new Date(shop.subscription_ends_at)<=new Date())) return reply(req,{error:'Printing Temporarily Paused'},403)
+   if(!await rateLimit(db,req,'upload:'+shop.id,3600,20))return reply(req,{error:'Too many upload attempts. Try again later.'},429)
    const name=typeof b.fileName==='string'?b.fileName.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,180):''
    const size=Number(b.fileSize); const mime=String(b.contentType??'')
    const allowed=['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document']
@@ -88,6 +96,7 @@ Deno.serve(async req => {
    if(!Number.isInteger(pages)||pages<1||pages>1000||!Number.isInteger(copies)||copies<1||copies>100) return reply(req,{error:'Check pages and copies.'},400)
    const {data:shop}=await db.from('print_shops').select('id,bw_rate,color_rate,duplex_discount,is_active,subscription_status,subscription_ends_at').eq('id',shopId).maybeSingle()
    if(!shop||!shop.is_active||!['active','trial'].includes(shop.subscription_status)||(shop.subscription_ends_at&&new Date(shop.subscription_ends_at)<=new Date())) return reply(req,{error:'Printing Temporarily Paused'},403)
+   if(!await rateLimit(db,req,'job:'+shop.id,3600,10))return reply(req,{error:'Too many print requests. Please contact the shop counter.'},429)
    const leaf=path.split('/').pop()??''
    const {data:files,error:fileErr}=await db.storage.from('print-files').list(shopId,{search:leaf,limit:100})
    if(fileErr||!files?.some(f=>f.name===leaf)) return reply(req,{error:'The uploaded file could not be verified.'},400)
@@ -108,6 +117,7 @@ Deno.serve(async req => {
   if(b.action==='status') {
    const jobId=String(b.jobId??''),tracking=String(b.trackingToken??'')
    if(!/^[0-9a-f-]{36}$/i.test(jobId)||!validToken(tracking)) return reply(req,{error:'Invalid tracking details.'},400)
+   if(!await rateLimit(db,req,'status:'+jobId,60,30))return reply(req,{error:'Too many status checks. Wait a moment.'},429)
    const {data:job}=await db.from('print_shop_jobs').select('id,token_number,status,created_at,printed_at').eq('id',jobId).eq('tracking_hash',await sha(tracking)).maybeSingle()
    if(!job) return reply(req,{error:'Print job not found.'},404)
    return reply(req,{job})
