@@ -28,7 +28,8 @@ $config = @{
     PrinterName = $PrinterName
     SumatraPath = @(
         (Join-Path $env:LOCALAPPDATA "SumatraPDF\SumatraPDF.exe"),
-        (Join-Path $env:ProgramFiles "SumatraPDF\SumatraPDF.exe")
+        (Join-Path $env:ProgramFiles "SumatraPDF\SumatraPDF.exe"),
+        (Join-Path ([Environment]::GetFolderPath("ProgramFilesX86")) "SumatraPDF\SumatraPDF.exe")
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 $config | ConvertTo-Json | Set-Content -Path (Join-Path $root "config.json") -Encoding UTF8
