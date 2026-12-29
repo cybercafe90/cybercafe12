@@ -3,7 +3,7 @@
 create extension if not exists pgcrypto;
 create table if not exists public.print_shops (
   id uuid primary key default gen_random_uuid(),
-  slug text not null unique check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' and length(slug) between 3 and 70),
+  slug text not null unique check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' and length(slug) between 3 and 70 and slug <> 'admin'),
   name text not null check (length(trim(name)) between 2 and 120),
   owner_id uuid not null references auth.users(id) on delete restrict,
   phone text not null check (phone ~ '^\+?[0-9]{10,15}$'),
