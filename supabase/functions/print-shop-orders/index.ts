@@ -24,6 +24,13 @@ Deno.serve(async req => {
  try {
   const raw=await req.text(); if(raw.length>12000) return reply(req,{error:'Request too large.'},413)
   const b=JSON.parse(raw); const db=adminClient()
+  if(b.action==='shop') {
+   if(!validSlug(b.slug)) return reply(req,{error:'Shop not found.'},404)
+   const {data:shop}=await db.from('print_shops').select('id,slug,name,bw_rate,color_rate,duplex_discount,is_active,subscription_status,subscription_ends_at').eq('slug',b.slug).maybeSingle()
+   if(!shop) return reply(req,{error:'Shop not found.'},404)
+   const active=shop.is_active && ['active','trial'].includes(shop.subscription_status) && (!shop.subscription_ends_at || new Date(shop.subscription_ends_at)>new Date())
+   return reply(req,{shop:{id:shop.id,slug:shop.slug,name:shop.name,bw_rate:shop.bw_rate,color_rate:shop.color_rate,duplex_discount:shop.duplex_discount,active}})
+  }
   if(b.action==='prepare') {
    if(!validSlug(b.slug)) return reply(req,{error:'Invalid shop.'},400)
    const {data:shop}=await db.from('print_shops').select('id,is_active,subscription_status,subscription_ends_at').eq('slug',b.slug).maybeSingle()
