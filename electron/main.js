@@ -1,59 +1,79 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, shell } = require('electron');
 const path = require('node:path');
 
+const APP_URL = 'https://babacybercafe.in/partner';
+const APP_ORIGIN = 'https://babacybercafe.in';
+const STORAGE_HOST = 'dyzyfugxzsdvboxerbxv.supabase.co';
 let win;
 let tray;
-const APP_URL = 'https://babacybercafe.in/partner';
-const TRUSTED_ORIGIN = 'https://babacybercafe.in';\nconst STORAGE_ORIGIN = 'https://dyzyfugxzsdvboxerbxv.supabase.co';
+let quitting = false;
 
+function isTrustedApp(value) {
+  try { const u = new URL(value); return u.protocol === 'https:' && u.origin === APP_ORIGIN; }
+  catch { return false; }
+}
+function isTrustedPrintFile(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'https:' && u.hostname === STORAGE_HOST &&
+      u.pathname.startsWith('/storage/v1/object/sign/print-files/');
+  } catch { return false; }
+}
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 850, minWidth: 900, minHeight: 650,
-    show: false, autoHideMenuBar: true,
+    show: false, autoHideMenuBar: true, backgroundColor: '#080d16',
+    title: "BABA'S CYBER CAFE · Print Desk",
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true
-    }
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+    },
   });
   win.once('ready-to-show', () => win.show());
   win.loadURL(APP_URL);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(TRUSTED_ORIGIN + '/')) return { action: 'allow' };
+    if (isTrustedApp(url)) return { action: 'allow' };
+    void shell.openExternal(url);
     return { action: 'deny' };
   });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!isTrustedApp(url)) event.preventDefault();
+  });
   win.on('close', event => {
-    if (!app.isQuiting) { event.preventDefault(); win.hide(); }
+    if (!quitting) { event.preventDefault(); win.hide(); }
   });
 }
-app.whenReady().then(() => {
-  ipcMain.handle('print:silent', async (_event, url) => {
-    if (typeof url !== 'string') throw new Error('Invalid print URL.');
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' || !((parsed.origin === TRUSTED_ORIGIN) || (parsed.origin === STORAGE_ORIGIN && parsed.pathname.startsWith('/storage/v1/object/sign/print-files/')))) throw new Error('Only signed print-file URLs from the configured BABA’S CYBER CAFE services are allowed.');
-    const printWindow = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
-    try {
-      await printWindow.loadURL(url);
-      return await new Promise((resolve, reject) => {
-        printWindow.webContents.print({ silent: true, printBackground: true }, (success, reason) => {
-          if (success) resolve(true); else reject(new Error(reason || 'Printer rejected the job.'));
-          printWindow.close();
-        });
-      });
-    } catch (error) { if (!printWindow.isDestroyed()) printWindow.close(); throw error; }
+ipcMain.handle('print:silent', async (_event, signedUrl) => {
+  if (!isTrustedPrintFile(signedUrl)) throw new Error('Untrusted print file URL.');
+  const printWindow = new BrowserWindow({
+    show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, plugins: true },
   });
+  try {
+    await printWindow.loadURL(signedUrl);
+    await new Promise(resolve => setTimeout(resolve, 1800));
+    return await new Promise((resolve, reject) => {
+      printWindow.webContents.print(
+        { silent: true, printBackground: true, margins: { marginType: 'default' } },
+        (success, reason) => success ? resolve(true) : reject(new Error(reason || 'Silent printing failed.')),
+      );
+    });
+  } finally {
+    if (!printWindow.isDestroyed()) printWindow.destroy();
+  }
+});
+app.whenReady().then(() => {
   createWindow();
   tray = new Tray(nativeImage.createEmpty());
-  tray.setToolTip('BABA’S CYBER CAFE · BabaPrint');
+  tray.setToolTip("BABA'S CYBER CAFE · BabaPrint");
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open print desk', click: () => win?.show() },
+    { label: 'Open Print Desk', click: () => { win?.show(); win?.focus(); } },
     { label: 'Reload', click: () => win?.reload() },
     { type: 'separator' },
-    { label: 'Exit BabaPrint', click: () => { app.isQuiting = true; app.quit(); } }
+    { label: 'Exit BabaPrint', click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on('double-click', () => win?.show());
+  tray.on('double-click', () => { win?.show(); win?.focus(); });
+  app.on('activate', () => { if (!win || win.isDestroyed()) createWindow(); else win.show(); });
 });
-app.on('before-quit', () => { app.isQuiting = true; });
-app.on('activate', () => { if (win) win.show(); else createWindow(); });
+app.on('before-quit', () => { quitting = true; });
+app.on('window-all-closed', event => { event.preventDefault(); });
