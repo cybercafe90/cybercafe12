@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
 import { preflight, response } from '../_shared/http.ts'
 import { serviceClient } from '../_shared/auth.ts'
 const prices: Record<string,number> = {'199':199,'499':499,'999':999,'1999':1999}
+const sha=async(value:string)=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))
 const hex=(buf:ArrayBuffer)=>Array.from(new Uint8Array(buf)).map(x=>x.toString(16).padStart(2,'0')).join('')
 async function hmac(secret:string,value:string){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(value)))}
 function equal(a:string,b:string){if(a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0}
@@ -20,6 +21,9 @@ Deno.serve(async req=>{
   const {data:shop}=await db.from('print_shops').select('id,owner_id,name').eq('id',shopId).eq('owner_id',user.id).maybeSingle()
   if(!shop)return response(req,{error:'Shop ownership not verified.'},404)
   if(body.action==='create_order'){
+   const {data:allowed,error:limitError}=await db.rpc('consume_print_shop_rate_limit',{p_scope_hash:await sha(user.id+'|'+shopId+'|billing'),p_window_seconds:3600,p_limit:8})
+   if(limitError)throw new Error('Subscription rate limiter is unavailable.')
+   if(allowed!==true)return response(req,{error:'Too many subscription orders. Try again later.'},429)
    if(!Object.prototype.hasOwnProperty.call(prices,tier))return response(req,{error:'Choose a valid subscription plan.'},400)
    const amount=prices[tier],order=await razor('/orders','POST',{amount:amount*100,currency:'INR',receipt:'BPRINT-'+crypto.randomUUID().replaceAll('-','').slice(0,18),notes:{product:'BABA_PRINT_SHOP_SUBSCRIPTION',shop_id:shopId,owner_id:user.id,plan_tier:tier}})
    if(!order.id||Number(order.amount)!==amount*100||order.currency!=='INR')throw new Error('Invalid Razorpay order.')
