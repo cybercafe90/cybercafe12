@@ -1,3 +1,18 @@
+-- Extend the existing print queue schema for Windows spooler hand-off.
+-- "sent_to_printer" means Windows accepted the job; staff must still verify paper output.
+alter table public.print_jobs
+  add column if not exists spooler_submitted_at timestamptz;
+
+alter table public.print_jobs
+  drop constraint if exists print_jobs_status_check;
+
+alter table public.print_jobs
+  add constraint print_jobs_status_check
+  check (status in ('awaiting_payment','queued','printing','sent_to_printer','completed','failed','cancelled'));
+
+create index if not exists print_jobs_agent_queue_idx
+  on public.print_jobs(agent_id, status, updated_at desc);
+
 create or replace function public.claim_print_job_for_agent(p_agent_id uuid)
 returns table (
   id uuid,
