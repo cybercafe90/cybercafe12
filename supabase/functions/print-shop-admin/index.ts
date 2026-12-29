@@ -101,8 +101,8 @@ Deno.serve(async req=>{
     if(!cleanable.length)continue
     const {error:removeError}=await db.storage.from('print-files').remove(cleanable)
     if(removeError)throw new Error('Some orphaned files could not be deleted.')
-    const completedRows=cleanable.map(path=>byPath.get(path)).filter((row):row is NonNullable<typeof row>=>Boolean(row))
-    if(completedRows.length){const {error:markError}=await db.from('print_shop_jobs').update({file_deleted_at:new Date().toISOString()}).in('id',completedRows.map(row=>row.id));if(markError)throw new Error('Files deleted but cleanup status could not be recorded.')}
+    const completedIds=cleanable.map(path=>byPath.get(path)?.id).filter((id):id is string=>Boolean(id))
+    if(completedIds.length){const {error:markError}=await db.from('print_shop_jobs').update({file_deleted_at:new Date().toISOString()}).in('id',completedIds);if(markError)throw new Error('Files deleted but cleanup status could not be recorded.')}
     deletedCount+=cleanable.length
    }
    return response(req,{deletedCount})
