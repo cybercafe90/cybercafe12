@@ -185,6 +185,13 @@ Deno.serve(async (request) => {
       }
     } else if (eventType === 'payment.failed') {
       if (orderId) {
+        const { data: printShopSubscription, error: printShopLookupError } = await admin.from('print_shop_subscriptions').select('id,status').eq('razorpay_order_id', orderId).maybeSingle()
+        if (printShopLookupError) throw printShopLookupError
+        if (printShopSubscription && printShopSubscription.status === 'created') {
+          await admin.from('print_shop_subscriptions').update({ status: 'failed' }).eq('id', printShopSubscription.id).eq('status', 'created')
+          await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, failed: true } }).eq('event_id', eventId)
+          return response(request, { received: true, processed: true, print_shop_subscription: printShopSubscription.id }, 200)
+        }
         const { data: paymentOrder } = await admin.from('payment_orders').select('id').eq('razorpay_order_id', orderId).maybeSingle()
         if (paymentOrder) await admin.from('payment_audit_events').insert({ payment_id: paymentOrder.id, action: 'razorpay_payment_failed', metadata: { event_id: eventId, razorpay_order_id: orderId, razorpay_payment_id: paymentId } })
       }
