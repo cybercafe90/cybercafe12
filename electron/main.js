@@ -92,4 +92,3 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!win || win.isDestroyed()) createWindow(); else win.show(); });
 });
 app.on('before-quit', () => { quitting = true; });
-app.on('window-all-closed', event => { event.preventDefault(); });
