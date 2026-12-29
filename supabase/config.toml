@@ -126,3 +126,6 @@ verify_jwt = false
 
 [functions.print-shop-admin]
 verify_jwt = false
+
+[functions.print-shop-job-actions]
+verify_jwt = false
