@@ -21,7 +21,7 @@ The production repository is React 19 + TypeScript + Vite + React Router on Clou
 - supabase/functions/print-shop-admin — owner-role onboarding/invitations, metrics, activation/pause/extension, billing history and orphan purge.
 - Existing supabase/functions/razorpay-webhook — validates and activates print-shop subscriptions through the existing signed webhook pipeline while retaining other payment handlers.
 - supabase/functions/print-shop-subscriptions — authenticated shop-owner Razorpay order and payment verification.
-- supabase/migrations/20261229000100–20261229000400 — isolated tables, RLS, private bucket, counters, realtime, owner-field guard and API rate limits.
+- supabase/migrations/20261229000100–20261229000500 — isolated tables, RLS, private bucket, counters, realtime, owner-field guard and API rate limits.
 - electron/ — optional BabaPrint wrapper.
 
 ## Deployment sequence (do not deploy without release approval)
