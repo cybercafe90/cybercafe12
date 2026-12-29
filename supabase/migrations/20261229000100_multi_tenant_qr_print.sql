@@ -136,13 +136,13 @@ language sql
 stable
 security definer
 set search_path=public,pg_temp
-as $
+as $$
   select exists(
     select 1 from public.print_shops s
     where s.id::text=split_part(p_object_name,'/',1)
       and s.owner_id=(select auth.uid())
   );
-$;
+$$;
 revoke all on function public.can_access_print_shop_file(text) from public,anon;
 grant execute on function public.can_access_print_shop_file(text) to authenticated;
 drop policy if exists print_files_owner_read on storage.objects;
