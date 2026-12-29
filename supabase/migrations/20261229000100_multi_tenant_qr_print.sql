@@ -107,8 +107,6 @@ grant execute on function public.next_print_shop_token(uuid,date) to service_rol
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('print-files','print-files',false,26214400,array['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
 on conflict(id) do update set public=false,file_size_limit=26214400,allowed_mime_types=excluded.allowed_mime_types;
-create schema if not exists private;
-revoke all on schema private from public;
 grant usage on schema private to anon,authenticated,service_role;
 create or replace function private.print_shop_accepts_upload(p_shop_id uuid)
 returns boolean language sql stable security definer set search_path=public,pg_temp as $
