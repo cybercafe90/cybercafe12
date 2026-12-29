@@ -1,0 +1,76 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.0'
+
+const cors = (req: Request) => {
+  const origin = req.headers.get('origin') ?? ''
+  const allowed = ['https://babacybercafe.in','https://www.babacybercafe.in']
+  let ok = allowed.includes(origin)
+  try { const u = new URL(origin); ok ||= u.protocol === 'https:' && u.hostname.endsWith('.babacybercafe.pages.dev') } catch {}
+  return { 'Access-Control-Allow-Origin': ok ? origin : 'https://babacybercafe.in', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Vary': 'Origin' }
+}
+const reply = (req: Request, body: unknown, status=200) => new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type':'application/json', 'Cache-Control':'no-store' } })
+const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('')
+const validToken = (s: unknown): s is string => typeof s === 'string' && /^[A-Za-z0-9_-]{32,96}$/.test(s)
+const validSlug = (s: unknown): s is string => typeof s === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)
+const adminClient = () => {
+ const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+ if(!url||!key) throw new Error('Print backend is not configured.')
+ return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
+}
+Deno.serve(async req => {
+ if(req.method==='OPTIONS') return new Response('ok',{headers:cors(req)})
+ if(req.method!=='POST') return reply(req,{error:'Method not allowed.'},405)
+ const origin=req.headers.get('origin')??''
+ if(origin && cors(req)['Access-Control-Allow-Origin']!==origin) return reply(req,{error:'Origin not allowed.'},403)
+ try {
+  const raw=await req.text(); if(raw.length>12000) return reply(req,{error:'Request too large.'},413)
+  const b=JSON.parse(raw); const db=adminClient()
+  if(b.action==='prepare') {
+   if(!validSlug(b.slug)) return reply(req,{error:'Invalid shop.'},400)
+   const {data:shop}=await db.from('print_shops').select('id,is_active,subscription_status,subscription_ends_at').eq('slug',b.slug).maybeSingle()
+   if(!shop||!shop.is_active||!['active','trial'].includes(shop.subscription_status)||(shop.subscription_ends_at&&new Date(shop.subscription_ends_at)<=new Date())) return reply(req,{error:'Printing Temporarily Paused'},403)
+   const name=typeof b.fileName==='string'?b.fileName.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,180):''
+   const size=Number(b.fileSize); const mime=String(b.contentType??'')
+   const allowed=['application/pdf','image/jpeg','image/png','application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+   if(!name||!allowed.includes(mime)||!Number.isSafeInteger(size)||size<1||size>25*1024*1024) return reply(req,{error:'Upload a PDF, JPG, PNG or DOCX file up to 25 MB.'},400)
+   const path=shop.id+'/'+crypto.randomUUID()+'-'+name
+   const {data,error}=await db.storage.from('print-files').createSignedUploadUrl(path,{upsert:false})
+   if(error||!data?.token) throw new Error('Secure upload could not be created.')
+   return reply(req,{shopId:shop.id,path,token:data.token})
+  }
+  if(b.action==='create') {
+   const shopId=String(b.shopId??''),path=String(b.path??''),tracking=String(b.trackingToken??'')
+   if(!/^[0-9a-f-]{36}$/i.test(shopId)||!path.startsWith(shopId+'/')||!validToken(tracking)) return reply(req,{error:'Invalid print request.'},400)
+   const pages=Number(b.pageCount),copies=Number(b.copies),mode=b.colorMode==='color'?'color':'bw',sides=b.sides==='duplex'?'duplex':'single'
+   if(!Number.isInteger(pages)||pages<1||pages>1000||!Number.isInteger(copies)||copies<1||copies>100) return reply(req,{error:'Check pages and copies.'},400)
+   const {data:shop}=await db.from('print_shops').select('id,bw_rate,color_rate,duplex_discount,is_active,subscription_status,subscription_ends_at').eq('id',shopId).maybeSingle()
+   if(!shop||!shop.is_active||!['active','trial'].includes(shop.subscription_status)||(shop.subscription_ends_at&&new Date(shop.subscription_ends_at)<=new Date())) return reply(req,{error:'Printing Temporarily Paused'},403)
+   const leaf=path.split('/').pop()??''
+   const {data:files,error:fileErr}=await db.storage.from('print-files').list(shopId,{search:leaf,limit:100})
+   if(fileErr||!files?.some(f=>f.name===leaf)) return reply(req,{error:'The uploaded file could not be verified.'},400)
+   const rate=mode==='color'?Number(shop.color_rate):Number(shop.bw_rate)
+   const rawCost=pages*rate
+   const amount=Math.max(0,rawCost-(sides==='duplex'?Math.min(Number(shop.duplex_discount),rawCost):0))*copies
+   const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())
+   const {data:token,error:tokenErr}=await db.rpc('next_print_shop_token',{p_shop_id:shop.id,p_day:day})
+   if(tokenErr||!Number.isInteger(token)) throw new Error('Token generation failed.')
+   const {data:job,error}=await db.from('print_shop_jobs').insert({
+    shop_id:shop.id,token_number:token,token_day:day,tracking_hash:await sha(tracking),
+    file_name:String(b.fileName??leaf).slice(0,255),file_path:path,file_size_bytes:Number(b.fileSize)||1,
+    page_count:pages,copies,color_mode:mode,sides,estimated_amount:amount,status:'pending'
+   }).select('id,token_number,status,created_at').single()
+   if(error||!job) throw new Error('Print job could not be saved.')
+   return reply(req,{jobId:job.id,tokenNumber:job.token_number,status:job.status,estimatedAmount:amount})
+  }
+  if(b.action==='status') {
+   const jobId=String(b.jobId??''),tracking=String(b.trackingToken??'')
+   if(!/^[0-9a-f-]{36}$/i.test(jobId)||!validToken(tracking)) return reply(req,{error:'Invalid tracking details.'},400)
+   const {data:job}=await db.from('print_shop_jobs').select('id,token_number,status,created_at,printed_at').eq('id',jobId).eq('tracking_hash',await sha(tracking)).maybeSingle()
+   if(!job) return reply(req,{error:'Print job not found.'},404)
+   return reply(req,{job})
+  }
+  return reply(req,{error:'Unsupported action.'},400)
+ } catch(e) {
+  console.error('print-shop-orders:',e instanceof Error?e.message:'unknown')
+  return reply(req,{error:'Print service temporarily unavailable.'},503)
+ }
+})
