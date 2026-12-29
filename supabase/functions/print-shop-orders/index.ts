@@ -24,6 +24,43 @@ Deno.serve(async req => {
  try {
   const raw=await req.text(); if(raw.length>12000) return reply(req,{error:'Request too large.'},413)
   const b=JSON.parse(raw); const db=adminClient()
+  if(b.action==='admin_create' || b.action==='admin_purge') {
+   const bearer=req.headers.get('authorization')?.match(/^Bearer\\s+(.+)$/i)?.[1]
+   if(!bearer) return reply(req,{error:'Administrator sign-in required.'},401)
+   const url=Deno.env.get('SUPABASE_URL')!,anon=Deno.env.get('SUPABASE_ANON_KEY')!
+   const authClient=createClient(url,anon,{global:{headers:{Authorization:'Bearer '+bearer}},auth:{autoRefreshToken:false,persistSession:false}})
+   const {data:{user}}=await authClient.auth.getUser(bearer)
+   if(!user) return reply(req,{error:'Invalid administrator session.'},401)
+   const {data:role}=await db.from('user_roles').select('role').eq('user_id',user.id).eq('role','owner').maybeSingle()
+   if(!role) return reply(req,{error:'Super Admin access required.'},403)
+   if(b.action==='admin_create') {
+    const email=String(b.email??'').trim().toLowerCase(),name=String(b.name??'').trim(),slug=String(b.slug??'').trim().toLowerCase(),phone=String(b.phone??'').trim()
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||name.length<2||!validSlug(slug)||!/^\\+?[0-9]{10,15}$/.test(phone)) return reply(req,{error:'Enter a valid owner email, shop name, slug and phone.'},400)
+    const tier=String(b.planTier??'199');if(!['199','499','999','1999'].includes(tier))return reply(req,{error:'Invalid plan.'},400)
+    let ownerId=String(b.ownerId??'')
+    if(!ownerId) {
+     const {data:invited,error:inviteError}=await db.auth.admin.inviteUserByEmail(email)
+     if(inviteError||!invited.user) throw new Error('Owner invitation could not be sent.')
+     ownerId=invited.user.id
+    }
+    const trial=b.subscriptionStatus==='trial',active=b.subscriptionStatus==='active'
+    const end=trial||active?new Date(Date.now()+(Number(b.trialDays)||30)*86400000).toISOString():null
+    const {data:created,error:createError}=await db.from('print_shops').insert({slug,name,owner_id:ownerId,phone,bw_rate:Number(b.bwRate??2),color_rate:Number(b.colorRate??10),duplex_discount:Number(b.duplexDiscount??0),plan_tier:tier,subscription_status:active?'active':trial?'trial':'expired',subscription_ends_at:end,is_active:true}).select('id,slug,name').single()
+    if(createError||!created)throw new Error('Shop could not be created. Check for a duplicate slug or owner.')
+    return reply(req,{shop:created,invited:Boolean(!b.ownerId)})
+   }
+   const cutoff=Date.now()-2*60*60*1000
+   const {data:shops,error:shopError}=await db.from('print_shops').select('id')
+   if(shopError)throw shopError
+   let deleted=0
+   for(const s of shops??[]) {
+    const {data:files,error:listError}=await db.storage.from('print-files').list(s.id,{limit:1000})
+    if(listError)throw listError
+    const stale=(files??[]).filter(f=>f.name && (Date.parse(f.created_at??f.updated_at??'')||Date.now())<cutoff)
+    if(stale.length){const {error:removeError}=await db.storage.from('print-files').remove(stale.map(f=>s.id+'/'+f.name));if(removeError)throw removeError;deleted+=stale.length}
+   }
+   return reply(req,{deletedFiles:deleted})
+  }
   if(b.action==='shop') {
    if(!validSlug(b.slug)) return reply(req,{error:'Shop not found.'},404)
    const {data:shop}=await db.from('print_shops').select('id,slug,name,bw_rate,color_rate,duplex_discount,is_active,subscription_status,subscription_ends_at').eq('slug',b.slug).maybeSingle()
