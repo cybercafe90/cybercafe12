@@ -17,7 +17,7 @@ const adminClient = () => {
  return createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}})
 }
 const rateLimit = async (db: ReturnType<typeof adminClient>, req: Request, scope: string, windowSeconds: number, limit: number) => {
- const ip=req.headers.get('cf-connecting-ip')??'unknown'
+ const ip=req.headers.get('cf-connecting-ip')??req.headers.get('x-real-ip')??req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()??'unknown'
  const hash=await sha(ip+'|'+scope)
  const {data,error}=await db.rpc('consume_print_shop_rate_limit',{p_scope_hash:hash,p_window_seconds:windowSeconds,p_limit:limit})
  if(error)throw new Error('Print rate limiter is unavailable.')
