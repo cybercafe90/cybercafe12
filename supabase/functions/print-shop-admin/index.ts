@@ -9,7 +9,7 @@ Deno.serve(async req=>{
  const early=preflight(req);if(early)return early
  const db=serviceClient()
  try{
-  const user=await verifyOwner(req,db)
+  await verifyOwner(req,db)
   const body=await req.json()
   if(body.action==='overview'){
    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())
