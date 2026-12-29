@@ -20,8 +20,8 @@ as $$
       and j.payment_status = 'paid'
       and coalesce(j.order_details ->> 'sides', 'single') <> 'manual-duplex'
     order by j.created_at asc
-    for update skip locked
     limit 1
+    for update skip locked
   )
   update public.print_jobs as j
   set status = 'printing',
