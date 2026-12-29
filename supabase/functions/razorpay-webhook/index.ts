@@ -67,6 +67,31 @@ Deno.serve(async (request) => {
         await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId || null, ignored: 'No captured payment entity in event.' } }).eq('event_id', eventId)
         return response(request, { received: true, processed: false }, 200)
       }
+      const { data: printShopSubscription, error: printShopLookupError } = await admin.from('print_shop_subscriptions')
+        .select('id, amount_inr, status')
+        .eq('razorpay_order_id', orderId).maybeSingle()
+      if (printShopLookupError) throw printShopLookupError
+      if (printShopSubscription) {
+        if (Number(entity.amount) !== Math.round(Number(printShopSubscription.amount_inr) * 100) || entity.currency !== 'INR') {
+          await admin.from('razorpay_webhook_events').update({
+            processed: true,
+            metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, rejected: 'Print shop subscription amount or currency mismatch.' },
+          }).eq('event_id', eventId)
+          return response(request, { received: true, processed: false }, 200)
+        }
+        const { data: activated, error: activationError } = await admin.rpc('activate_print_shop_subscription', {
+          p_order_id: orderId,
+          p_payment_id: paymentId,
+          p_amount_inr: Number(printShopSubscription.amount_inr),
+        })
+        if (activationError) throw activationError
+        await admin.from('razorpay_webhook_events').update({
+          processed: true,
+          metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, activated: activated === true },
+        }).eq('event_id', eventId)
+        return response(request, { received: true, processed: activated === true, print_shop_subscription: printShopSubscription.id }, 200)
+      }
+
       const { data: paymentOrder, error: lookupError } = await admin.from('payment_orders')
         .select('id, amount, currency, status, razorpay_order_id')
         .eq('razorpay_order_id', orderId).maybeSingle()
@@ -134,25 +159,6 @@ Deno.serve(async (request) => {
           await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, instant_api_order_id: instantOrder.id, paid: Boolean(paidInstant) } }).eq('event_id', eventId)
           return response(request, { received: true, processed: true, instant_api_order: instantOrder.id }, 200)
         }
-        const { data: printJob, error: printLookupError } = await admin.from('print_jobs')
-          .select('id, job_number, payment_amount, payment_status, status, razorpay_order_id')
-          .eq('razorpay_order_id', orderId).maybeSingle()
-        if (printLookupError) throw printLookupError
-        if (printJob && entity.status === 'captured' && entity.captured === true && paymentId) {
-          const expectedPrintPaise = Math.round(Number(printJob.payment_amount) * 100)
-          if (Number(entity.amount) !== expectedPrintPaise || entity.currency !== 'INR') {
-            await admin.from('print_job_events').insert({ print_job_id: printJob.id, actor_type: 'system', event_type: 'razorpay_webhook_amount_mismatch', details: { event_id: eventId, order_id: orderId, payment_id: paymentId, received_amount: entity.amount, expected_amount: expectedPrintPaise, received_currency: entity.currency } })
-            await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, rejected: 'Print job amount or currency mismatch.' } }).eq('event_id', eventId)
-            return response(request, { received: true, processed: false }, 200)
-          }
-          const { data: paidJob, error: printUpdateError } = await admin.from('print_jobs').update({
-            payment_status: 'paid', razorpay_payment_id: paymentId, status: 'queued', updated_at: new Date().toISOString(),
-          }).eq('id', printJob.id).eq('payment_status', 'pending').eq('razorpay_order_id', orderId).select('id').maybeSingle()
-          if (printUpdateError) throw printUpdateError
-          if (paidJob) await admin.from('print_job_events').insert({ print_job_id: printJob.id, actor_type: 'system', event_type: 'razorpay_payment_captured_webhook', details: { event_id: eventId, order_id: orderId, payment_id: paymentId, amount_paise: entity.amount } })
-          await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, print_job_number: printJob.job_number, paid: Boolean(paidJob) } }).eq('event_id', eventId)
-          return response(request, { received: true, processed: true, print_job: printJob.job_number }, 200)
-        }
         await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, ignored: 'Order not found in application or print payment records.' } }).eq('event_id', eventId)
         return response(request, { received: true, processed: false }, 200)
       }
@@ -179,6 +185,13 @@ Deno.serve(async (request) => {
       }
     } else if (eventType === 'payment.failed') {
       if (orderId) {
+        const { data: printShopSubscription, error: printShopLookupError } = await admin.from('print_shop_subscriptions').select('id,status').eq('razorpay_order_id', orderId).maybeSingle()
+        if (printShopLookupError) throw printShopLookupError
+        if (printShopSubscription && printShopSubscription.status === 'created') {
+          await admin.from('print_shop_subscriptions').update({ status: 'failed' }).eq('id', printShopSubscription.id).eq('status', 'created')
+          await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, failed: true } }).eq('event_id', eventId)
+          return response(request, { received: true, processed: true, print_shop_subscription: printShopSubscription.id }, 200)
+        }
         const { data: paymentOrder } = await admin.from('payment_orders').select('id').eq('razorpay_order_id', orderId).maybeSingle()
         if (paymentOrder) await admin.from('payment_audit_events').insert({ payment_id: paymentOrder.id, action: 'razorpay_payment_failed', metadata: { event_id: eventId, razorpay_order_id: orderId, razorpay_payment_id: paymentId } })
       }

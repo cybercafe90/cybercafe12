@@ -16,7 +16,7 @@ max_client_conn = 200
 [auth]
 enabled = true
 site_url = "https://babacybercafe.in"
-additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login", "https://babacybercafe.in/smart-shop-qr"]
+additional_redirect_urls = ["https://babacybercafe.in/dashboard", "https://babacybercafe.in/admin/login", "https://babacybercafe.in/smart-shop-qr", "https://babacybercafe.in/partner"]
 
 [auth.email]
 double_confirm_changes = true
@@ -116,4 +116,16 @@ verify_jwt = false
 verify_jwt = true
 
 [functions.smart-shop-auth]
+verify_jwt = false
+
+[functions.print-shop-orders]
+verify_jwt = false
+
+[functions.print-shop-subscriptions]
+verify_jwt = false
+
+[functions.print-shop-admin]
+verify_jwt = false
+
+[functions.print-shop-job-actions]
 verify_jwt = false
