@@ -15,11 +15,11 @@ function newToken() {
 }
 
 export default function PrintAgentSetup() {
-  const [access, setAccess] = useState<"checking" | "owner" | "signed-out" | "denied" | "unavailable">("checking");
+  const [access, setAccess] = useState<"checking" | "owner" | "signed-out" | "denied" | "unavailable">(supabase ? "checking" : "unavailable");
   const [devices, setDevices] = useState<Device[]>([]);
   const [deviceName, setDeviceName] = useState("BABA-PRINT-01");
   const [secret, setSecret] = useState("");
-  const [notice, setNotice] = useState("Checking owner access…");
+  const [notice, setNotice] = useState(supabase ? "Checking owner access…" : "Secure backend is not configured.");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
 
@@ -32,11 +32,7 @@ export default function PrintAgentSetup() {
 
   useEffect(() => {
     let active = true;
-    if (!supabase) {
-      setAccess("unavailable");
-      setNotice("Secure backend is not configured.");
-      return () => { active = false; };
-    }
+    if (!supabase) return () => { active = false; };
     void supabase.auth.getSession().then(async ({ data, error }) => {
       if (error) throw error;
       if (!data.session?.user) {
