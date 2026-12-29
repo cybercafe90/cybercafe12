@@ -40,7 +40,9 @@ Deno.serve(async req=>{
    const secret=Deno.env.get('RAZORPAY_KEY_SECRET');if(!secret)throw new Error('Razorpay is not configured.')
    if(!equal(await hmac(secret,orderId+'|'+paymentId),signature))return response(req,{error:'Payment signature is invalid.'},401)
    const payment=await razor('/payments/'+encodeURIComponent(paymentId),'GET')
-   if(payment.order_id!==orderId||payment.status!=='captured'||payment.currency!=='INR'||Number(payment.amount)!==Number(sub.amount_inr)*100)return response(req,{error:'Payment is not captured for the expected amount.'},409)
+   if(payment.order_id!==orderId||payment.currency!=='INR'||Number(payment.amount)!==Number(sub.amount_inr)*100)return response(req,{error:'Payment does not match the expected order.'},409)
+   if(payment.status==='failed'){await db.from('print_shop_subscriptions').update({status:'failed'}).eq('id',sub.id).eq('status','created');return response(req,{error:'Payment failed. Create a new subscription order to retry.'},409)}
+   if(payment.status!=='captured')return response(req,{error:'Payment has not been captured yet.'},409)
    const {data:activated,error}=await db.rpc('activate_print_shop_subscription',{p_order_id:orderId,p_payment_id:paymentId,p_amount_inr:Number(sub.amount_inr)})
    if(error||activated!==true)throw new Error('Subscription activation failed. Contact support with your Razorpay payment ID.')
    return response(req,{verified:true,activated:true})
