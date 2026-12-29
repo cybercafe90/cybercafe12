@@ -15,7 +15,7 @@ Deno.serve(async req=>{
   const body=await req.json(),jobId=body.jobId,action=body.action
   if(!isUuid(jobId)||!['complete','reject'].includes(action))return response(req,{error:'Invalid print action.'},400)
   const db=serviceClient()
-  const {data:job,error:jobError}=await db.from('print_shop_jobs').select('id,shop_id,file_path,status,file_deleted_at').eq('id',jobId).maybeSingle()
+  const {data:job,error:jobError}=await db.from('print_shop_jobs').select('id,shop_id,file_path,status').eq('id',jobId).maybeSingle()
   if(jobError||!job)return response(req,{error:'Print job not found.'},404)
   const {data:shop}=await db.from('print_shops').select('id').eq('id',job.shop_id).eq('owner_id',user.id).maybeSingle()
   if(!shop)return response(req,{error:'You do not own this print job.'},403)
