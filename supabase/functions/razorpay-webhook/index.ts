@@ -67,6 +67,31 @@ Deno.serve(async (request) => {
         await admin.from('razorpay_webhook_events').update({ processed: true, metadata: { order_id: orderId || null, ignored: 'No captured payment entity in event.' } }).eq('event_id', eventId)
         return response(request, { received: true, processed: false }, 200)
       }
+      const { data: printShopSubscription, error: printShopLookupError } = await admin.from('print_shop_subscriptions')
+        .select('id, amount_inr, status')
+        .eq('razorpay_order_id', orderId).maybeSingle()
+      if (printShopLookupError) throw printShopLookupError
+      if (printShopSubscription) {
+        if (Number(entity.amount) !== Math.round(Number(printShopSubscription.amount_inr) * 100) || entity.currency !== 'INR') {
+          await admin.from('razorpay_webhook_events').update({
+            processed: true,
+            metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, rejected: 'Print shop subscription amount or currency mismatch.' },
+          }).eq('event_id', eventId)
+          return response(request, { received: true, processed: false }, 200)
+        }
+        const { data: activated, error: activationError } = await admin.rpc('activate_print_shop_subscription', {
+          p_order_id: orderId,
+          p_payment_id: paymentId,
+          p_amount_inr: Number(printShopSubscription.amount_inr),
+        })
+        if (activationError) throw activationError
+        await admin.from('razorpay_webhook_events').update({
+          processed: true,
+          metadata: { order_id: orderId, print_shop_subscription_id: printShopSubscription.id, activated: activated === true },
+        }).eq('event_id', eventId)
+        return response(request, { received: true, processed: activated === true, print_shop_subscription: printShopSubscription.id }, 200)
+      }
+
       const { data: paymentOrder, error: lookupError } = await admin.from('payment_orders')
         .select('id, amount, currency, status, razorpay_order_id')
         .eq('razorpay_order_id', orderId).maybeSingle()
