@@ -4007,7 +4007,7 @@ function FloatingWhatsApp() {
 
 function RoutedApp() {
   const location = useLocation();
-  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin"].some(
+  const isAdminArea = ["/admin", "/grievance/admin", "/insurance/admin", "/instant-tp-admin", "/print/admin", "/partner", "/admin/print-shops"].some(
     (prefix) => location.pathname === prefix || location.pathname.startsWith(`${prefix}/`),
   );
   useEffect(() => {
@@ -4136,6 +4136,9 @@ function RoutedApp() {
         <Route path="/instant-tp-admin" element={<InstantTPPreview adminOnly />} />
         <Route path="/print" element={<PrintPortal />} />
         <Route path="/print/admin" element={<PrintAdminPortal />} />
+        <Route path="/print/:shopSlug" element={<CustomerPrintPage />} />
+        <Route path="/partner" element={<PartnerPrintPage />} />
+        <Route path="/admin/print-shops" element={<AdminPrintShopsPage />} />
         <Route path="/insurance/admin" element={<InsurancePortal admin />} />
         <Route path="/apply" element={<ApplicationPage />} />
         <Route path="/challan" element={<ChallanPortal />} />
