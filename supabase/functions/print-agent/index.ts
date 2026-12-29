@@ -22,6 +22,12 @@ function bearer(req: Request) {
   const match = /^Bearer\s+([a-f0-9]{64})$/i.exec(value.trim());
   return match?.[1] ?? "";
 }
+function cleanMessage(value: string) {
+  return Array.from(value, character => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127 ? " " : character;
+  }).join("").slice(0, 300);
+}
 function uuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -108,7 +114,7 @@ Deno.serve(async req => {
         await admin.from("print_agent_devices").update({ last_seen_at: now, last_error: null }).eq("id", device.id);
         return reply({ ok: true, jobNumber: data.job_number });
       }
-      const reason = typeof body.message === "string" ? body.message.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 300) : "Windows print agent reported a print failure.";
+      const reason = typeof body.message === "string" ? cleanMessage(body.message) : "Windows print agent reported a print failure.";
       const { data, error } = await admin.from("print_jobs").update({
         status: "failed",
         error_message: reason,
@@ -128,7 +134,7 @@ Deno.serve(async req => {
     }
 
     if (action === "heartbeat") {
-      const message = typeof body.message === "string" ? body.message.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 300) : null;
+      const message = typeof body.message === "string" ? cleanMessage(body.message) : null;
       const { error } = await admin.from("print_agent_devices").update({ last_seen_at: now, last_error: message }).eq("id", device.id);
       if (error) throw new Error("Agent heartbeat could not be saved.");
       return reply({ ok: true });
