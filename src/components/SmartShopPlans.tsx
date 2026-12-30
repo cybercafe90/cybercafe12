@@ -11,6 +11,8 @@ type Plan = {
   features: Record<string, unknown>;
 };
 
+type CashRequest = { id: string; plan_code: string; amount_paise: number; status: "pending" | "paid" | "rejected" | "cancelled"; created_at: string };
+
 type PaymentRecord = {
   plan_code: string;
   purchase_type: "plan" | "service_addon";
@@ -84,6 +86,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
 }) {
   const [plans, setPlans] = useState<Plan[]>(STANDARD_PAID_PLANS);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [cashRequest, setCashRequest] = useState<CashRequest | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [catalogueNotice, setCatalogueNotice] = useState("");
@@ -96,12 +99,13 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
-    const [entitlementResult, plansResult, paymentsResult] = await Promise.all([
+    const [entitlementResult, plansResult, paymentsResult, cashResult] = await Promise.all([
       supabase.rpc("get_shop_entitlement", { p_shop_id: shopId }),
       supabase.from("shop_plans").select("code,name,price_paise,duration_days,features").eq("is_active", true).order("price_paise"),
       supabase.from("shop_payment_orders")
         .select("plan_code,purchase_type,amount_paise,status,created_at,paid_at,provider_payment_id")
         .eq("shop_id", shopId).order("created_at", { ascending: false }).limit(5),
+      supabase.from("shop_cash_payment_requests").select("id,plan_code,amount_paise,status,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
     const entitlement = entitlementResult.data;
     const rows = plansResult.data;
@@ -117,6 +121,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     if (rows?.length) { setPlans(rows as Plan[]); setCatalogueNotice(""); }
     else { setPlans(STANDARD_PAID_PLANS); setCatalogueNotice("The live plan catalogue could not be loaded. Standard plans are shown; final prices and availability are checked securely before checkout."); }
     if (paymentRows) setPayments(paymentRows as PaymentRecord[]);
+    if (!cashResult.error) setCashRequest(cashResult.data as CashRequest | null);
   }, [shopId, onEntitlementChange]);
 
   useEffect(() => {
@@ -179,6 +184,20 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
     }
   }
 
+  async function requestCashPayment(selectedPlan: string) {
+    if (!supabase || busy || activePlan !== "pending" || cashRequest?.status === "pending") return;
+    setBusy("cash-" + selectedPlan);
+    setNotice("");
+    try {
+      const { data, error } = await supabase.rpc("request_shop_cash_payment", { p_shop_id: shopId, p_plan_code: selectedPlan });
+      if (error) throw error;
+      if (!data?.requested || !data?.request_id) throw new Error("Cash payment request could not be recorded.");
+      setCashRequest({ id: data.request_id, plan_code: data.plan_code, amount_paise: data.amount_paise, status: data.status, created_at: new Date().toISOString() });
+      setNotice("Cash payment request submitted. Your shop remains private and inactive until BABA'S CYBER CAFE confirms receipt. Do not pay online for this same plan while this request is pending.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Cash payment request could not be submitted.");
+    } finally { setBusy(null); }
+  }
   async function checkStatus() {
     if (!lastOrder || !supabase) { await refresh(); return; }
     setBusy("refresh");
@@ -211,10 +230,14 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
         {plan.code === "pro" && <span className="smartplans-popular">POPULAR</span>}
         <h3>{plan.name}</h3><div className="smartplans-price">{rupees(plan.price_paise)}<small>/year</small></div>
         <ul>{featureLines(plan).map(line=><li key={line}><Check size={14}/>{line}</li>)}</ul>
-        <button type="button" disabled={Boolean(busy) || (planActive && activePlan !== plan.code)} onClick={()=>void purchase("plan",plan.code)}>
+        <button type="button" disabled={Boolean(busy) || (planActive && activePlan !== plan.code) || Boolean(cashRequest?.status === "pending")} onClick={()=>void purchase("plan",plan.code)}>
           {busy === plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <CreditCard size={16}/>}
           {activePlan === plan.code && planActive ? "Renew plan" : planActive ? "Available after expiry" : "Choose plan"}
         </button>
+        {activePlan === "pending" && <button type="button" className="smartplans-cash-button" disabled={Boolean(busy) || Boolean(cashRequest?.status === "pending")} onClick={()=>void requestCashPayment(plan.code)}>
+          {busy === "cash-" + plan.code ? <LoaderCircle className="smartplans-spin" size={16}/> : <Clock3 size={16}/>}
+          {cashRequest?.status === "pending" ? (cashRequest.plan_code === plan.code ? "Cash request pending" : "Cash request already pending") : "Pay by cash"}
+        </button>}
       </article>)}
     </div>
     {servicePlan && planActive && <div className="smartplans-addon">
@@ -229,6 +252,7 @@ export default function SmartShopPlans({ shopId, planCode, planExpiresAt, servic
       </div>
       {serviceActive && <a className="smartplans-service-link" href={`https://wa.me/917006865909?text=${encodeURIComponent("Hello BABA'S CYBER CAFE, my Smart Shop QR monthly servicing is active. Please help me with a shop update.")}`} target="_blank" rel="noreferrer">Request a service update on WhatsApp</a>}
     </div>}
+    {cashRequest?.status === "pending" && <div className="smartplans-notice" role="status">Cash payment pending: {plans.find(plan => plan.code === cashRequest.plan_code)?.name ?? cashRequest.plan_code} · {rupees(cashRequest.amount_paise)}. Your shop will activate only after an administrator confirms receipt.</div>}
     {payments.length > 0 && <div className="smartplans-history">
       <h3>Recent payments</h3>
       <div className="smartplans-history-list">
